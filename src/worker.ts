@@ -150,10 +150,11 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
         await env.DB.prepare('UPDATE contacts SET last_at = ? WHERE phone = ?').bind(now, phone).run();
       }
     }
-    const c = await env.DB.prepare('SELECT phone, name, brand, item, stage, mode FROM contacts WHERE phone = ?').bind(phone).first();
+    const c = await env.DB.prepare('SELECT phone, name, brand, item, stage, mode, created_at FROM contacts WHERE phone = ?').bind(phone).first();
     const hours = await getSetting(env, 'hours', '09:00 às 19:00');
     const promo = (await getSetting(env, 'promo', '1')) === '1';
-    return json({ ok: true, duplicate: !added, contact: c, settings: { hours, promo } });
+    const g = await env.DB.prepare("SELECT 1 AS x FROM messages WHERE phone = ? AND sender IN ('bot', 'me') LIMIT 1").bind(phone).first();
+    return json({ ok: true, duplicate: !added, greeted: !!g, contact: c, settings: { hours, promo } });
   }
   // POST /api/n8n/lead { phone, brand, item, stage }  (usado pela ferramenta do agente)
   if (url.pathname === '/api/n8n/lead' && req.method === 'POST') {
@@ -185,13 +186,16 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
        WHERE mode = 'auto' AND stage = 'orcamento' AND followups = 0 AND quote_at IS NOT NULL
          AND quote_at <= ? AND quote_at >= ?
          AND (SELECT sender FROM messages WHERE phone = c.phone ORDER BY id DESC LIMIT 1) IN ('bot', 'me')
-       LIMIT 20`,
+       LIMIT 5`,
     ).bind(now - 3600000, now - 23 * 3600000).all<{ phone: string; name: string; item: string }>();
     const items = [];
     for (const c of r.results) {
       await env.DB.prepare('UPDATE contacts SET followups = followups + 1 WHERE phone = ?').bind(c.phone).run();
       const first = (c.name || '').split(' ')[0];
-      const text = `Oi${first ? ', ' + first : ''}! Passando para saber se você conseguiu ver o orçamento${c.item ? ' do ' + c.item : ''}. Posso te ajudar com mais alguma informação? 😊`;
+      const nm = /^[A-Za-zÀ-ú]{2,15}$/.test(first) ? ', ' + first : '';
+      const it = c.item ? ' do ' + c.item : '';
+      const variants = [`Oi${nm}! Conseguiu ver o orçamento${it}? Qualquer dúvida estou por aqui 😊`, `Opa${nm}, tudo bem? Passando pra saber se ficou alguma dúvida sobre o orçamento${it}.`, `Oi${nm}! Posso te ajudar com mais alguma informação sobre o aparelho${it ? it : ''}? 😊`];
+      const text = variants[Math.floor(Math.random() * variants.length)];
       items.push({ phone: c.phone, text });
     }
     return json({ items });
@@ -208,6 +212,10 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
   if (m) {
     const phone = m[1];
     const action = m[2];
+    if (!action && req.method === 'DELETE') {
+      await env.DB.batch([env.DB.prepare('DELETE FROM messages WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM contacts WHERE phone = ?').bind(phone)]);
+      return json({ ok: true });
+    }
     if (!action && req.method === 'GET') {
       const c = await env.DB.prepare('SELECT * FROM contacts WHERE phone = ?').bind(phone).first();
       return c ? json(c) : json({ error: 'not found' }, 404);
