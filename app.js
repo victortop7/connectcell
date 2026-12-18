@@ -97,6 +97,7 @@ const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: ''
 const byId = (id) => state.contacts.find((c) => c.id === id);
 const last = (c) => c.msgs[c.msgs.length - 1];
 const totalUnread = () => state.contacts.reduce((s, c) => s + c.unread, 0);
+const isDesk = () => window.matchMedia('(min-width: 960px)').matches;
 const openId = () => (location.hash.match(/^#\/conversas\/(\w+)/) || [])[1] || null;
 
 /* ============ Motor de conversa (simulado) ============ */
@@ -197,8 +198,8 @@ const stageLabel = (id) => STAGES.find((s) => s.id === id).label;
 function tabbar(active) {
   const u = totalUnread();
   const items = [['painel', 'Painel', ICON.home], ['conversas', 'Conversas', ICON.chat], ['clientes', 'Clientes', ICON.users], ['gestao', 'Gestão', ICON.gear]];
-  $('#tabbar').innerHTML = items.map(([id, label, icon]) =>
-    `<a class="tab ${active === id ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('');
+  $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div><b>Connect</b><small>${esc(STORE)}</small></div></div>` + items.map(([id, label, icon]) =>
+    `<a class="tab ${active === id ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>${esc(state.settings.store)}</div>`;
 }
 
 function viewPainel() {
@@ -244,7 +245,7 @@ function viewPainel() {
 function rowChat(c) {
   const l = last(c);
   const pre = (l.from === 'me' ? 'Você: ' : l.from === 'bot' ? 'IA: ' : '') + l.text;
-  return `<button class="row" data-open="${c.id}">
+  return `<button class="row ${isDesk() && openId() === c.id ? 'sel' : ''}" data-open="${c.id}">
     <div class="avatar">${esc(initials(c.name))}</div>
     <div class="body">
       <div class="l1"><span class="name">${esc(c.name)}</span><span class="time mono ${c.unread ? 'unread' : ''}">${fmtList(l.t)}</span></div>
@@ -282,8 +283,8 @@ function viewChat(id) {
   const c = byId(id);
   if (!c) { location.hash = '#/conversas'; return; }
   c.unread = 0; save();
-  const v = $('#view');
-  v.className = 'view chat';
+  const v = isDesk() ? $('#detail') : $('#view');
+  v.className = isDesk() ? 'detail chat' : 'view chat';
   v.innerHTML = `
     <header class="chat-head">
       <button class="icon-btn" data-back aria-label="Voltar">${ICON.back}</button>
@@ -381,27 +382,42 @@ function viewGestao() {
 }
 
 /* ============ Roteador ============ */
+function emptyDetail() {
+  const d = $('#detail');
+  d.className = 'detail empty-detail';
+  d.innerHTML = '<div><div class="logo big">' + ICON.chat + '</div><b>Selecione uma conversa</b><p>Escolha um cliente na lista para atender ao vivo.</p></div>';
+}
+
 function route() {
   const h = location.hash || '#/painel';
   const v = $('#view');
+  const desk = isDesk();
+  const id = openId();
+  const page = id ? 'conversas' : h.replace('#/', '').split('/')[0];
+  const split = desk && page === 'conversas';
+  const keep = split && $('#app').classList.contains('split') ? v.scrollTop : 0;
   v.className = 'view has-tabs';
   v.scrollTop = 0;
   closeSheet();
-  const id = openId();
-  if (id) { $('#tabbar').classList.add('off'); viewChat(id); return; }
+  $('#app').classList.toggle('split', split);
+  $('#detail').hidden = !split;
+  if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
   $('#tabbar').classList.remove('off');
-  const page = h.replace('#/', '').split('/')[0];
   const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, gestao: viewGestao }[page];
   if (!fn) { location.hash = '#/painel'; return; }
+  if (split) { if (id && byId(id)) viewChat(id); else emptyDetail(); }
   tabbar(page);
   fn();
+  v.scrollTop = keep;
 }
 
 /* Atualiza sem perder foco/scroll */
 function refresh() {
   const id = openId();
-  if (id) { const c = byId(id); if (c) { c.unread = 0; paintChat(c, false); } return; }
+  const desk = isDesk();
+  if (id && !desk) { const c = byId(id); if (c) { c.unread = 0; paintChat(c, false); } return; }
   const page = (location.hash || '#/painel').replace('#/', '').split('/')[0];
+  if (id && desk) { const c = byId(id); if (c) { c.unread = 0; paintChat(c, false); } }
   const searching = document.activeElement && document.activeElement.id === 'q';
   const top = $('#view').scrollTop;
   tabbar(page);
@@ -461,4 +477,5 @@ document.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('hashchange', route);
+window.matchMedia('(min-width: 960px)').addEventListener('change', route);
 route();

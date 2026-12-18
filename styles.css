@@ -223,3 +223,63 @@ h1 { margin: 4px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em
 .fade-up { animation: fade .35s both; }
 @keyframes fade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Marca e rodapé do menu (só desktop) */
+.tabbar .brand, .tabbar .foot { display: none; }
+.logo { width: 34px; height: 34px; border-radius: 8px; background: var(--accent-dim); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
+.logo svg { width: 19px; height: 19px; }
+.detail { display: none; }
+.detail.chat, .view.chat { background: var(--bg); }
+.detail.chat { flex-direction: column; overflow: hidden; min-height: 0; }
+.row.sel { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ===== Desktop ===== */
+@media (min-width: 960px) {
+  .app { max-width: none; border: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: 100dvh; }
+  .app.split { grid-template-columns: 232px 390px minmax(0, 1fr); }
+  .tabbar { position: static; grid-column: 1; grid-row: 1; height: auto; padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; border-top: 0; border-right: 1px solid var(--border); }
+  .tabbar.off { display: flex; }
+  .tabbar .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px; }
+  .brand b { display: block; font-size: 16px; }
+  .brand small { color: var(--dim); font-size: 12px; }
+  .tab { flex-direction: row; justify-content: flex-start; gap: 12px; height: 42px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
+  .tab:hover { background: var(--surface-2); color: var(--text); }
+  .tab.on { background: var(--accent-dim); }
+  .tab.on::before { display: none; }
+  .tab .dot { position: static; margin-left: auto; }
+  .tabbar .foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 10px 12px; font-size: 12px; color: var(--dim); border-top: 1px solid var(--border); }
+  .view { grid-column: 2; grid-row: 1; padding-bottom: 24px; }
+  .view.has-tabs { padding-bottom: 24px; }
+  .app.split .view { border-right: 1px solid var(--border); }
+  .app.split .detail { display: flex; grid-column: 3; grid-row: 1; height: 100dvh; }
+  .detail[hidden] { display: none !important; }
+  .row { cursor: pointer; }
+  .row:hover { background: var(--surface); }
+  .app:not(.split) .view > * { max-width: 960px; margin-left: auto; margin-right: auto; width: 100%; }
+  .app:not(.split) .top { padding: 28px 24px 8px; }
+  .app:not(.split) .kpis { grid-template-columns: repeat(4, 1fr); padding: 8px 24px; gap: 14px; }
+  .app:not(.split) .section, .app:not(.split) .funnel { padding-left: 24px; padding-right: 24px; }
+  .app:not(.split) .funnel { margin-left: auto; margin-right: auto; padding: 0 24px; height: 8px; box-sizing: content-box; }
+  .app:not(.split) .chips { padding: 10px 24px; }
+  .app:not(.split) .search { margin: 0 auto; width: calc(100% - 48px); }
+  .app:not(.split) .group { margin-left: auto; margin-right: auto; width: calc(100% - 48px); }
+  .app:not(.split) .list { border-top: 1px solid var(--border); margin: 0 auto; }
+  .bars { height: 150px; }
+  .chat-head { padding: 12px 16px; }
+  .chat-head [data-back] { display: none; }
+  .chat-head { gap: 12px; }
+  .modebar { margin: 12px 16px 0; max-width: 420px; }
+  .msgs { padding: 16px 24px 8px; }
+  .msg { max-width: 62%; font-size: 14px; }
+  .quick, .composer { padding-left: 16px; padding-right: 16px; }
+  .composer { padding-bottom: 14px; }
+  .sheet { align-items: center; justify-content: center; }
+  .sheet .panel { width: 440px; max-height: 80%; border-radius: 12px; border: 1px solid var(--border-2); }
+  .toast { left: auto; right: 20px; top: 20px; width: 340px; }
+  .empty-detail { align-items: center; justify-content: center; text-align: center; color: var(--dim); background: var(--bg); }
+  .app.split .empty-detail { display: flex; }
+  .empty-detail .logo.big { width: 56px; height: 56px; margin: 0 auto 14px; }
+  .empty-detail .logo.big svg { width: 30px; height: 30px; }
+  .empty-detail b { display: block; color: var(--text); font-size: 17px; }
+  .empty-detail p { margin: 6px 0 0; font-size: 13px; }
+}
