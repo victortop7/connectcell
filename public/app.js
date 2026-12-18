@@ -26,7 +26,7 @@ const ICON = {
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>',
 };
 
-/* ============ Dados de exemplo ============ */
+/* ============ Constantes ============ */
 const STORE = 'Cell Exemplo';
 const BRANDS = ['iPhone', 'Xiaomi', 'Poco', 'Realme', 'Infinix'];
 const STAGES = [
@@ -38,159 +38,144 @@ const STAGES = [
 ];
 const MODES = { auto: 'Automático', human: 'Humano', off: 'Desligado' };
 const QUICK = ['Olá! Como posso ajudar?', 'Qual modelo você procura?', 'Temos pronta entrega, quer ver?', 'Aceitamos seu aparelho na troca', 'Funcionamos das 9h às 19h', 'Vou separar para você'];
-const CUSTOMER_LINES = [
-  'Quanto está o iPhone 13 de 128GB?',
-  'Tem o Poco X6 Pro em estoque?',
-  'Vocês aceitam meu aparelho na troca?',
-  'Quanto fica a troca de tela do Redmi Note?',
-  'Parcela em quantas vezes?',
-  'Tem garantia?',
-  'Vocês têm Infinix Note 40 e Realme C67?',
-  'Que horas vocês fecham hoje?',
-  'Obrigado, passo aí hoje',
-];
 
-const mk = (id, name, phone, brand, item, stage, mode, unread, msgs) => ({ id, name, phone, brand, item, stage, mode, unread, msgs });
-function seed() {
-  const n = Date.now(), m = 60000;
-  const c = (from, text, ago) => ({ from, text, t: n - ago * m });
+/* ============ Estado e API ============ */
+const PW_KEY = 'connectcell.pw';
+const PREF_KEY = 'connectcell.prefs';
+const auth = { ok: !!localStorage.getItem(PW_KEY) };
+let prefs = { notify: true };
+try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY))); } catch { /* padrão */ }
+const state = { contacts: [], week: [0, 0, 0, 0, 0, 0, 0], settings: { default_mode: 'off', promo: true, hours: '' }, loaded: false };
+const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, sig: '', busy: false };
+
+async function api(path, opts = {}) {
+  const r = await fetch('/api' + path, {
+    method: opts.method || 'GET',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem(PW_KEY) || '') },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (r.status === 401 && path !== '/login') { auth.ok = false; showLogin(); throw new Error('Sessão expirada'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Erro ' + r.status);
+  return data;
+}
+
+function fmtPhone(p) {
+  const d = String(p).replace(/\D/g, '');
+  const m = d.match(/^55(\d{2})(9?\d{4})(\d{4})$/);
+  return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : '+' + d;
+}
+function adapt(r, old) {
+  const phoneFmt = fmtPhone(r.phone);
   return {
-    contacts: [
-      mk('c1', 'Mariana Teixeira', '(85) 98812-4471', 'iPhone', 'iPhone 13 128GB', 'orcamento', 'human', 2, [
-        c('c', 'Boa tarde! Vi o iPhone 13 no anúncio', 48), c('me', 'Boa tarde, Mariana! Temos sim, lacrado e com 1 ano de garantia. Qual cor você prefere?', 46),
-        c('c', 'Azul. Aceita meu iPhone 11 na troca?', 41), c('me', 'Aceitamos! Me manda a bateria (%) e se tem algum detalhe na tela que eu avalio', 38),
-        c('c', 'Bateria 84%, tela perfeita', 4), c('c', 'Parcela em quantas vezes?', 3)]),
-      mk('c2', 'Carlos Henrique', '(85) 99731-0022', 'Poco', 'Poco X6 Pro 256GB', 'atendimento', 'auto', 1, [
-        c('c', 'Tem o Poco X6 Pro?', 22), c('bot', 'Olá, Carlos! Temos o Poco X6 Pro sim. Você prefere 256GB ou 512GB?', 22),
-        c('c', '256 mesmo', 9), c('bot', 'Ótima escolha! Quer que eu separe uma unidade e passe as formas de pagamento?', 9),
-        c('c', 'Vou ver com minha esposa e já falo', 2)]),
-      mk('c3', 'Fernanda Lima', '(85) 98644-9103', 'Xiaomi', 'Redmi Note 13', 'reservado', 'auto', 0, [
-        c('c', 'Quero o Redmi Note 13 de 256GB', 130), c('bot', 'Perfeito, Fernanda! Posso reservar com um sinal. Em instantes uma atendente confirma tudo.', 129),
-        c('me', 'Fernanda, reservei o seu aparelho até amanhã às 18h. Pode vir buscar?', 100), c('c', 'Passo aí amanhã cedo', 95)]),
-      mk('c4', 'João Paulo Ribeiro', '(85) 99120-7788', 'Realme', 'Realme C67', 'fechado', 'human', 0, [
-        c('c', 'Meu Realme já chegou?', 300), c('me', 'Chegou sim, João! Pode retirar hoje até as 19h', 290), c('c', 'Passo aí agora, obrigado', 285)]),
-      mk('c5', 'Patrícia Gomes', '(85) 98505-3319', 'Infinix', 'Infinix Note 40', 'novo', 'auto', 1, [
-        c('c', 'Que horas vocês fecham hoje?', 6), c('bot', 'Hoje funcionamos até as 19h. Posso ajudar com algo mais?', 6), c('c', 'Vocês têm Infinix Note 40?', 1)]),
-      mk('c6', 'Roberto Alves', '(85) 99977-6540', 'iPhone', 'Troca de tela iPhone 12', 'atendimento', 'off', 0, [
-        c('c', 'Quanto fica a troca de tela do iPhone 12?', 1500), c('me', 'Faço por R$ 690, com garantia de 90 dias', 1490)]),
-      mk('c7', 'Luciana Mota', '(85) 98233-1180', 'Xiaomi', 'Xiaomi 13T', 'orcamento', 'human', 0, [
-        c('me', 'Luciana, o Xiaomi 13T ficou em R$ 2.890,00 em até 10x', 2900), c('c', 'Vou conversar com meu marido e te falo', 2880)]),
-      mk('c8', 'Ana Beatriz Souza', '(85) 98411-2096', 'Poco', 'Poco C65', 'novo', 'auto', 0, [
-        c('c', 'Olá', 4300), c('bot', 'Olá, Ana! Bem-vinda à Cell Exemplo. Qual aparelho você procura?', 4300)]),
-    ],
-    team: [
-      { id: 't1', name: 'Jéssica Rocha', role: 'Vendedora', online: true, hoje: 14, tempo: '2 min' },
-      { id: 't2', name: 'Natália Pinto', role: 'Vendedora', online: true, hoje: 11, tempo: '3 min' },
-      { id: 't3', name: 'Rafael Costa', role: 'Técnico', online: false, hoje: 3, tempo: '6 min' },
-    ],
-    settings: { promo: true, aiDefault: true, notify: true, store: 'Loja Centro', hours: '09:00 às 19:00' },
-    week: [18, 24, 21, 30, 27, 16, 0],
+    id: r.phone, raw: r.phone, phone: phoneFmt, name: r.name || phoneFmt, brand: r.brand || '', item: r.item || '',
+    stage: r.stage, mode: r.mode, unread: r.unread, created_at: r.created_at, last_at: r.last_at,
+    lastMsg: r.last ? { from: r.last.sender, text: r.last.body, t: r.last.created_at } : null,
+    msgs: old ? old.msgs : [], lastId: old ? old.lastId : 0, loaded: old ? old.loaded : false,
   };
 }
 
-/* ============ Estado ============ */
-const KEY = 'connect-mobile.v2';
-let state;
-try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
-if (!state || !state.contacts) state = seed();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* sem storage */ } };
-
-const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, timers: [] };
 const byId = (id) => state.contacts.find((c) => c.id === id);
-const last = (c) => c.msgs[c.msgs.length - 1];
+const last = (c) => (c.msgs.length ? c.msgs[c.msgs.length - 1] : c.lastMsg || { from: 'sys', text: '', t: c.last_at });
 const totalUnread = () => state.contacts.reduce((s, c) => s + c.unread, 0);
 const isDesk = () => window.matchMedia('(min-width: 960px)').matches;
-const openId = () => (location.hash.match(/^#\/conversas\/(\w+)/) || [])[1] || null;
+const openId = () => (location.hash.match(/^#\/conversas\/(\d+)/) || [])[1] || null;
 
-/* ============ Motor de conversa (simulado) ============ */
-function botReply(text) {
-  const t = text.toLowerCase();
-  const brand = BRANDS.find((b) => t.includes(b.toLowerCase()));
-  if (/hor[aá]rio|fecha|abre|funciona/.test(t)) return `Funcionamos todos os dias das ${state.settings.hours}. Será um prazer te receber!`;
-  if (/troca de tela|bateria|conserto|assist[eê]ncia|quebr/.test(t)) return 'Fazemos assistência técnica na hora, com garantia. Me diga o modelo do aparelho que já passo o valor.';
-  if (/troca|meu aparelho|usado|entrada/.test(t)) return 'Aceitamos seu aparelho como parte do pagamento. Me envie o modelo, a bateria e fotos para avaliarmos.';
-  if (/garantia/.test(t)) return 'Aparelhos novos têm 1 ano de garantia. Seminovos têm 90 dias. Assistência também tem garantia.';
-  if (/parcel|cart[aã]o|pix|pag/.test(t)) return 'Parcelamos em até 12x no cartão. No Pix temos desconto.';
-  if (/valor|pre[cç]o|quanto|custa/.test(t)) return brand ? `Os valores do ${brand} variam por modelo e armazenamento. Me diga qual modelo e já te passo o valor atualizado.` : 'Qual modelo e armazenamento você procura? Já te passo o valor atualizado.';
-  if (/estoque|tem |dispon|pronta/.test(t)) return brand ? `Temos ${brand} com pronta entrega. Qual modelo você quer? Vou conferir o estoque agora.` : 'Qual modelo você procura? Vou conferir o estoque agora.';
-  if (/promo|ofert|desconto/.test(t)) return state.settings.promo ? 'Estamos com ofertas da semana em iPhone, Xiaomi e Poco. Quer ver as opções?' : 'Temos várias opções de aparelhos. Quer ver algumas?';
-  if (brand) return `Trabalhamos com ${brand}! Qual modelo e armazenamento você procura?`;
-  return 'Certo! Já anotei aqui. Um vendedor vai continuar o atendimento com você em breve.';
-}
-
-function after(ms, fn) { const id = setTimeout(fn, ms); ui.timers.push(id); return id; }
-
-function pushMsg(c, from, text) {
-  c.msgs.push({ from, text, t: Date.now() });
-  save();
-}
-
-function incoming(c, text) {
-  const viewing = openId() === c.id && !document.hidden;
-  pushMsg(c, 'c', text);
-  if (!viewing) {
-    c.unread++;
-    if (state.settings.notify) showToast(c);
+let firstLoad = true;
+async function loadList() {
+  const d = await api('/conversations');
+  const prev = new Map(state.contacts.map((c) => [c.id, c]));
+  const next = d.contacts.map((r) => adapt(r, prev.get(r.phone)));
+  const viewing = openId();
+  for (const c of next) {
+    const o = prev.get(c.id);
+    if (!firstLoad && c.unread > (o ? o.unread : 0) && c.id !== viewing && prefs.notify) showToast(c);
   }
-  if (c.stage === 'novo' && c.mode !== 'off') c.stage = 'atendimento';
-  save();
-  refresh();
-  if (c.mode === 'auto') {
-    after(700, () => { ui.typing = { id: c.id, who: 'bot' }; refresh(); });
-    after(2600, () => {
-      ui.typing = null;
-      pushMsg(c, 'bot', botReply(text));
-      if (openId() === c.id) c.unread = 0;
-      refresh();
-    });
+  firstLoad = false;
+  state.contacts = next;
+  state.week = d.week;
+  state.settings = d.settings;
+  state.loaded = true;
+  const sig = JSON.stringify([next.map((c) => [c.id, c.unread, c.mode, c.stage, c.last_at, c.name, c.brand, c.item]), d.week, d.settings]);
+  if (sig !== ui.sig) { ui.sig = sig; refresh(); }
+}
+
+async function loadMessages(c, force) {
+  const d = await api(`/conversations/${c.id}/messages?after=${c.lastId || 0}`);
+  if (!d.messages.length && !force && c.loaded) return;
+  for (const m of d.messages) {
+    c.msgs.push({ from: m.sender, text: m.body, t: m.created_at });
+    c.lastId = Math.max(c.lastId || 0, m.id);
   }
+  const first = !c.loaded;
+  c.loaded = true;
+  if (openId() === c.id) { paintChat(c, first || d.messages.length > 0); if (c.unread > 0) markRead(c); }
 }
 
-function customerTypesAndReplies(c) {
-  after(2500, () => { ui.typing = { id: c.id, who: 'c' }; refresh(); });
-  after(5200, () => { ui.typing = null; incoming(c, rand(CUSTOMER_LINES)); });
+function markRead(c) {
+  c.unread = 0;
+  api(`/conversations/${c.id}/read`, { method: 'POST' }).catch(() => {});
 }
 
-function sendHuman(c, text) {
+let polling = null;
+async function poll() {
+  if (!auth.ok || document.hidden) return;
+  try {
+    await loadList();
+    const id = openId();
+    if (id && byId(id)) await loadMessages(byId(id));
+  } catch { /* tenta de novo no próximo ciclo */ }
+}
+function startPolling() { stopPolling(); polling = setInterval(poll, 3000); }
+function stopPolling() { clearInterval(polling); polling = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+async function sendHuman(c, text) {
   text = text.trim();
-  if (!text) return;
-  if (c.mode === 'auto') {
-    c.mode = 'human';
-    c.msgs.push({ from: 'sys', text: 'Atendente assumiu a conversa', t: Date.now() });
-  }
-  pushMsg(c, 'me', text);
-  if (c.stage === 'novo') c.stage = 'atendimento';
-  save();
-  refresh();
-  customerTypesAndReplies(c);
+  if (!text || ui.busy) return false;
+  ui.busy = true;
+  try {
+    await api(`/conversations/${c.id}/send`, { method: 'POST', body: { text } });
+    await loadList();
+    await loadMessages(c, true);
+    return true;
+  } catch (e) {
+    flash('Não enviou', e.message);
+    return false;
+  } finally { ui.busy = false; }
 }
 
-function setMode(c, mode) {
+async function setMode(c, mode) {
   if (c.mode === mode) return;
-  c.mode = mode;
-  const txt = { auto: 'Atendimento automático ligado', human: 'Atendente assumiu a conversa', off: 'Atendimento desligado nesta conversa' }[mode];
-  c.msgs.push({ from: 'sys', text: txt, t: Date.now() });
-  save();
-  refresh();
+  try {
+    await api(`/conversations/${c.id}/mode`, { method: 'POST', body: { mode } });
+    c.mode = mode;
+    await loadList();
+    await loadMessages(c, true);
+    refresh();
+  } catch (e) { flash('Erro', e.message); }
 }
-
-/* Simula chegada de cliente ao vivo */
-function simulateIncoming() {
-  const pool = state.contacts.filter((c) => c.mode !== 'off');
-  if (!pool.length) return;
-  incoming(rand(pool), rand(CUSTOMER_LINES));
-}
-setInterval(() => { if (!document.hidden && Math.random() < 0.6) simulateIncoming(); }, 28000);
 
 /* ============ Toast e sheet ============ */
 let toastT;
 function showToast(c) {
   const el = $('#toast');
-  el.innerHTML = `<b>${esc(c.name)}</b><span>${esc(last(c).text)}</span>`;
+  const l = last(c);
+  el.innerHTML = `<b>${esc(c.name)}</b><span>${esc(l.text)}</span>`;
+  el.style.borderLeftColor = '';
   el.onclick = () => { location.hash = `#/conversas/${c.id}`; el.classList.remove('show'); };
   el.classList.add('show');
   clearTimeout(toastT);
   toastT = setTimeout(() => el.classList.remove('show'), 4000);
+}
+function flash(title, text) {
+  const el = $('#toast');
+  el.innerHTML = `<b>${esc(title)}</b><span>${esc(text)}</span>`;
+  el.style.borderLeftColor = 'var(--red)';
+  el.onclick = () => el.classList.remove('show');
+  el.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('show'), 5000);
 }
 function openSheet(html) { const s = $('#sheet'); s.innerHTML = `<div class="panel">${html}</div>`; s.hidden = false; }
 function closeSheet() { $('#sheet').hidden = true; }
@@ -204,7 +189,7 @@ function tabbar(active) {
   const u = totalUnread();
   const items = [['painel', 'Painel', ICON.home], ['conversas', 'Conversas', ICON.chat], ['clientes', 'Clientes', ICON.users], ['gestao', 'Gestão', ICON.gear]];
   $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div><b>Connect</b><small>${esc(STORE)}</small></div></div>` + items.map(([id, label, icon]) =>
-    `<a class="tab ${active === id ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>${esc(state.settings.store)}</div>`;
+    `<a class="tab ${active === id ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>WhatsApp via Orkesio</div>`;
 }
 
 function viewPainel() {
@@ -213,13 +198,13 @@ function viewPainel() {
   const fechados = cs.filter((c) => c.stage === 'fechado').length;
   const orc = cs.filter((c) => c.stage === 'orcamento').length;
   const pend = cs.filter((c) => c.unread > 0 || (last(c).from === 'c' && c.mode === 'human'));
-  const week = state.week.slice(0, 6).concat([cs.length + 8]);
+  const week = state.week;
   const mx = Math.max(...week, 1);
-  const days = ['Qui', 'Sex', 'Sáb', 'Dom', 'Seg', 'Ter', 'Hoje'];
+  const days = week.map((_, i) => (i === 6 ? 'Hoje' : new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString('pt-BR', { weekday: 'short', timeZone: 'America/Sao_Paulo' }).replace('.', '')));
   const funnelTotal = cs.length || 1;
   $('#view').innerHTML = `
     <div class="top fade-up">
-      <span class="store-badge"><span class="pulse"></span>${esc(STORE)} · ${esc(state.settings.store)}</span>
+      <span class="store-badge"><span class="pulse"></span>${esc(STORE)}</span>
       <h1>Painel</h1>
       <p class="sub">Resumo do atendimento de hoje</p>
     </div>
@@ -255,7 +240,7 @@ function viewPainel() {
 
 function rowChat(c) {
   const l = last(c);
-  const pre = (l.from === 'me' ? 'Você: ' : l.from === 'bot' ? 'IA: ' : '') + l.text;
+  const pre = (l.from === 'me' ? 'Você: ' : l.from === 'bot' ? 'IA: ' : '') + (l.text || 'Sem mensagens');
   return `<button class="row ${isDesk() && openId() === c.id ? 'sel' : ''}" data-open="${c.id}">
     <div class="avatar">${esc(initials(c.name))}</div>
     <div class="body">
@@ -270,14 +255,14 @@ function viewConversas() {
   const list = state.contacts
     .filter((c) => (f === 'todas' ? true : f === 'naolidas' ? c.unread > 0 : f === 'auto' ? c.mode === 'auto' : c.mode === 'human'))
     .filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q) || c.item.toLowerCase().includes(q))
-    .sort((a, b) => last(b).t - last(a).t);
+    .sort((a, b) => b.last_at - a.last_at);
   const count = (fn) => state.contacts.filter(fn).length;
   const chips = [['todas', 'Todas', state.contacts.length], ['naolidas', 'Não lidas', count((c) => c.unread > 0)], ['auto', 'Automático', count((c) => c.mode === 'auto')], ['human', 'Humano', count((c) => c.mode === 'human')]];
   $('#view').innerHTML = `
     <div class="top"><h1>Conversas</h1><p class="sub">Atendimento ao vivo</p></div>
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Buscar nome, telefone ou aparelho" value="${esc(ui.chatQuery)}" autocomplete="off" /></label>
     <div class="chips">${chips.map(([id, l, n]) => `<button class="chip ${f === id ? 'on' : ''}" data-chatf="${id}">${l}<span class="c">${n}</span></button>`).join('')}</div>
-    <div class="list">${list.length ? list.map(rowChat).join('') : '<div class="empty">Nenhuma conversa encontrada.</div>'}</div>`;
+    <div class="list">${list.length ? list.map(rowChat).join('') : (state.contacts.length ? '<div class="empty">Nenhuma conversa encontrada.</div>' : '<div class="empty">Nenhuma conversa ainda.<br>Mande uma mensagem para o WhatsApp da loja e ela aparece aqui.</div>')}</div>`;
 }
 
 function msgHtml(m) {
@@ -293,14 +278,14 @@ function typingHtml(c) {
 function viewChat(id) {
   const c = byId(id);
   if (!c) { location.hash = '#/conversas'; return; }
-  c.unread = 0; save();
+  if (c.unread > 0) markRead(c);
   const v = isDesk() ? $('#detail') : $('#view');
   v.className = isDesk() ? 'detail chat' : 'view chat';
   v.innerHTML = `
     <header class="chat-head">
       <button class="icon-btn" data-back aria-label="Voltar">${ICON.back}</button>
       <div class="avatar sm">${esc(initials(c.name))}</div>
-      <div class="who"><b>${esc(c.name)}</b><small id="status">${esc(c.phone)} · ${esc(c.item)}</small></div>
+      <div class="who"><b>${esc(c.name)}</b><small id="status">${esc(c.phone)}${c.item ? ' · ' + esc(c.item) : ''}</small></div>
       <button class="icon-btn" data-client="${c.id}" aria-label="Detalhes do cliente">${ICON.more}</button>
     </header>
     <div class="modebar" id="modebar">${Object.entries(MODES).map(([k, l]) => `<button data-mode="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -311,6 +296,7 @@ function viewChat(id) {
       <button class="send" type="submit" id="sendbtn" aria-label="Enviar" disabled>${ICON.send}</button>
     </form>`;
   paintChat(c, true);
+  loadMessages(c, true).catch(() => {});
 }
 
 function paintChat(c, force) {
@@ -322,7 +308,7 @@ function paintChat(c, force) {
   $('#modebar').innerHTML = Object.entries(MODES).map(([k, l]) => `<button data-mode="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('');
   const st = $('#status');
   if (ui.typing && ui.typing.id === c.id) { st.textContent = ui.typing.who === 'bot' ? 'IA digitando...' : 'digitando...'; st.className = 'live'; }
-  else { st.textContent = c.phone + ' · ' + c.item; st.className = ''; }
+  else { st.textContent = c.phone + (c.item ? ' · ' + c.item : ''); st.className = ''; }
 }
 
 function viewClientes() {
@@ -342,7 +328,7 @@ function viewClientes() {
         <div class="avatar">${esc(initials(c.name))}</div>
         <div class="body">
           <div class="l1"><span class="name">${esc(c.name)}</span><span class="tag stage s-${c.stage}">${stageLabel(c.stage)}</span></div>
-          <div class="l2"><span class="preview">${esc(c.item)}</span>${modeTag(c.mode)}</div>
+          <div class="l2"><span class="preview">${esc(c.item || 'Aparelho não definido')}</span>${modeTag(c.mode)}</div>
         </div></button>`).join('') : '<div class="empty">Nenhum cliente neste filtro.</div>'}</div>`;
 }
 
@@ -350,7 +336,7 @@ function clientSheet(id) {
   const c = byId(id);
   openSheet(`
     <h3>${esc(c.name)}</h3>
-    <div class="meta-line"><span class="mono">${esc(c.phone)}</span> · ${esc(c.item)}</div>
+    <div class="meta-line"><span class="mono">${esc(c.phone)}</span>${c.item ? ' · ' + esc(c.item) : ''}</div>
     <div class="lbl">Etapa do funil</div>
     <div class="stages">${STAGES.map((s) => `<button data-stage="${s.id}" data-cid="${c.id}" class="${c.stage === s.id ? 'on' : ''}">${s.label}${c.stage === s.id ? '<span class="mono" style="font-size:11px;color:var(--accent)">atual</span>' : ''}</button>`).join('')}</div>
     <div class="actions">
@@ -361,35 +347,24 @@ function clientSheet(id) {
 
 function viewGestao() {
   const s = state.settings;
-  const sw = (k) => `<button class="switch ${s[k] ? 'on' : ''}" data-toggle="${k}" role="switch" aria-checked="${s[k]}" aria-label="Alternar"></button>`;
+  const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-toggle="${k}" role="switch" aria-checked="${on}" aria-label="Alternar"></button>`;
   $('#view').innerHTML = `
     <div class="top"><h1>Gestão</h1><p class="sub">${esc(STORE)}</p></div>
     <div class="section"><div class="section-title"><h2>Atendimento automático</h2></div></div>
     <div class="group card">
-      <div class="setting"><div class="t"><b>IA responde novos contatos</b><small>Novas conversas entram no modo Automático</small></div>${sw('aiDefault')}</div>
-      <div class="setting"><div class="t"><b>Promoções ativas</b><small>A IA divulga as ofertas da semana</small></div>${sw('promo')}</div>
-      <div class="setting"><div class="t"><b>Avisos de mensagem</b><small>Mostrar aviso quando chegar cliente</small></div>${sw('notify')}</div>
+      <div class="setting"><div class="t"><b>IA responde novos contatos</b><small>Desligado: um contato novo fica sem resposta automática até você ligar o modo Automático na conversa. Recomendado durante os testes.</small></div>${sw('default_mode', s.default_mode === 'auto')}</div>
+      <div class="setting"><div class="t"><b>Promoções ativas</b><small>A IA divulga as ofertas da semana</small></div>${sw('promo', s.promo)}</div>
+      <div class="setting"><div class="t"><b>Avisos de mensagem</b><small>Mostrar aviso quando chegar cliente (neste aparelho)</small></div>${sw('notify', prefs.notify)}</div>
     </div>
     <div class="section"><div class="section-title"><h2>Loja e horário</h2></div></div>
     <div class="group card">
-      <div class="setting"><div class="t"><b>${esc(s.store)}</b><small>Horário de atendimento</small></div><span class="hours">${esc(s.hours)}</span></div>
+      <div class="setting"><div class="t"><b>${esc(STORE)}</b><small>Horário de atendimento</small></div><span class="hours">${esc(s.hours)}</span></div>
     </div>
-    <div class="section"><div class="section-title"><h2>Equipe</h2></div></div>
+    <div class="section"><div class="section-title"><h2>Conexão</h2></div></div>
     <div class="group card">
-      ${state.team.map((m) => `
-        <div class="setting member">
-          <div class="avatar sm">${esc(initials(m.name))}</div>
-          <div class="t"><b>${esc(m.name)}</b><small><span class="status-dot ${m.online ? 'on' : ''}"></span>${m.online ? 'Online' : 'Offline'} · ${esc(m.role)}</small></div>
-          <div class="stats">${m.hoje} hoje<br>${esc(m.tempo)} resp.</div>
-        </div>`).join('')}
+      <div class="setting"><div class="t"><b>WhatsApp via Orkesio</b><small>As mensagens chegam pelo n8n e aparecem aqui sozinhas</small></div><span class="status-dot on" style="margin:0"></span></div>
     </div>
-    <div class="section" style="margin-top:12px">
-      <div class="section-title"><h2>Demonstração</h2></div>
-      <div style="display:grid;gap:8px">
-        <button class="btn primary block" data-sim>Simular cliente chamando agora</button>
-        <button class="btn danger block" data-reset>Restaurar dados de exemplo</button>
-      </div>
-    </div>`;
+    <div class="section" style="margin-top:12px"><button class="btn danger block" data-logout>Sair</button></div>`;
 }
 
 /* ============ Roteador ============ */
@@ -400,6 +375,7 @@ function emptyDetail() {
 }
 
 function route() {
+  if (!auth.ok) { showLogin(); return; }
   const h = location.hash || '#/painel';
   const v = $('#view');
   const desk = isDesk();
@@ -410,6 +386,7 @@ function route() {
   v.className = 'view has-tabs';
   v.scrollTop = 0;
   closeSheet();
+  $('#app').classList.remove('locked');
   $('#app').classList.toggle('split', split);
   $('#detail').hidden = !split;
   if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
@@ -426,9 +403,9 @@ function route() {
 function refresh() {
   const id = openId();
   const desk = isDesk();
-  if (id && !desk) { const c = byId(id); if (c) { c.unread = 0; paintChat(c, false); } return; }
+  if (id && !desk) { const c = byId(id); if (c) { paintChat(c, false); } return; }
   const page = (location.hash || '#/painel').replace('#/', '').split('/')[0];
-  if (id && desk) { const c = byId(id); if (c) { c.unread = 0; paintChat(c, false); } }
+  if (id && desk) { const c = byId(id); if (c) { paintChat(c, false); } }
   const searching = document.activeElement && document.activeElement.id === 'q';
   const top = $('#view').scrollTop;
   tabbar(page);
@@ -442,9 +419,46 @@ function updateListOnly(page) {
   const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
 }
 
+/* ============ Login ============ */
+function showLogin(msg) {
+  stopPolling();
+  $('#app').classList.add('locked');
+  $('#app').classList.remove('split');
+  $('#detail').hidden = true;
+  $('#tabbar').classList.add('off');
+  const v = $('#view');
+  v.className = 'view login';
+  v.innerHTML = `<form id="login" class="login-box">
+    <div class="logo big">${ICON.chat}</div>
+    <h1>Connect Cell</h1>
+    <p class="sub">Entre com a senha para ver os atendimentos.</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Senha" required />
+    <button class="btn primary block" type="submit">Entrar</button>
+    <p class="err" id="loginerr">${esc(msg || '')}</p>
+  </form>`;
+  setTimeout(() => { const i = $('#pw'); if (i) i.focus(); }, 50);
+}
+
+async function doLogin(pw) {
+  localStorage.setItem(PW_KEY, pw);
+  try {
+    await api('/login', { method: 'POST', body: { password: pw } });
+    auth.ok = true;
+    firstLoad = true;
+    await loadList();
+    startPolling();
+    route();
+  } catch (e) {
+    localStorage.removeItem(PW_KEY);
+    auth.ok = false;
+    const el = $('#loginerr');
+    if (el) el.textContent = e.message === 'Senha incorreta' ? 'Senha incorreta.' : 'Não consegui entrar: ' + e.message;
+  }
+}
+
 /* ============ Eventos ============ */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-sim],[data-reset],[data-sheet-close]');
+  const t = e.target.closest('[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close]');
   if (!t) return;
   const d = t.dataset;
   if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
@@ -454,10 +468,14 @@ document.addEventListener('click', (e) => {
   else if (d.chatf) { ui.chatFilter = d.chatf; viewConversas(); }
   else if (d.clis) { ui.cliStage = d.clis; viewClientes(); }
   else if (d.client) clientSheet(d.client);
-  else if (d.stage) { const c = byId(d.cid); c.stage = d.stage; save(); clientSheet(c.id); if (!openId()) refresh(); }
-  else if (d.toggle) { state.settings[d.toggle] = !state.settings[d.toggle]; save(); viewGestao(); }
-  else if ('sim' in d) { simulateIncoming(); location.hash = '#/conversas'; }
-  else if ('reset' in d) { if (confirm('Restaurar os dados de exemplo?')) { ui.timers.forEach(clearTimeout); ui.typing = null; state = seed(); save(); route(); } }
+  else if (d.stage) { const c = byId(d.cid); api(`/conversations/${c.id}/stage`, { method: 'POST', body: { stage: d.stage } }).then(() => { c.stage = d.stage; clientSheet(c.id); ui.sig = ''; refresh(); }).catch((err) => flash('Erro', err.message)); }
+  else if (d.toggle) {
+    const k = d.toggle;
+    if (k === 'notify') { prefs.notify = !prefs.notify; localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); viewGestao(); }
+    else if (k === 'default_mode') api('/settings', { method: 'POST', body: { default_mode: state.settings.default_mode === 'auto' ? 'off' : 'auto' } }).then(loadList).then(viewGestao).catch((err) => flash('Erro', err.message));
+    else if (k === 'promo') api('/settings', { method: 'POST', body: { promo: !state.settings.promo } }).then(loadList).then(viewGestao).catch((err) => flash('Erro', err.message));
+  }
+  else if ('logout' in d) { localStorage.removeItem(PW_KEY); auth.ok = false; state.contacts = []; ui.sig = ''; showLogin(); }
   else if ('sheetClose' in d) closeSheet();
 });
 
@@ -472,13 +490,17 @@ document.addEventListener('input', (e) => {
   }
 });
 
-document.addEventListener('submit', (e) => {
+document.addEventListener('submit', async (e) => {
+  if (e.target.id === 'login') { e.preventDefault(); doLogin($('#pw').value); return; }
   if (e.target.id !== 'composer') return;
   e.preventDefault();
   const i = $('#input'), c = byId(openId());
   if (!c || !i.value.trim()) return;
-  sendHuman(c, i.value);
-  i.value = ''; i.style.height = 'auto'; $('#sendbtn').disabled = true; i.focus();
+  const text = i.value;
+  i.value = ''; i.style.height = 'auto'; $('#sendbtn').disabled = true;
+  const ok = await sendHuman(c, text);
+  if (!ok) { i.value = text; $('#sendbtn').disabled = false; }
+  i.focus();
 });
 
 document.addEventListener('keydown', (e) => {
@@ -489,4 +511,10 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('hashchange', route);
 window.matchMedia('(min-width: 960px)').addEventListener('change', route);
-route();
+
+(async function init() {
+  if (!auth.ok) { showLogin(); return; }
+  try { await loadList(); } catch { return; }
+  startPolling();
+  route();
+})();

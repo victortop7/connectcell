@@ -1,8 +1,21 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "connectcell",
+  "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "connectcell-db",
+      "database_id": "d7eb15a4-3b6c-433d-8696-159cb96f5325"
+    }
+  ],
+  "vars": {
+    "N8N_SEND_URL": ""
   }
 }

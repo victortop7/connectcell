@@ -288,3 +288,15 @@ h1 { margin: 4px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em
 .brand-bar { height: 6px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
 .brand-bar i { display: block; height: 100%; background: var(--accent); }
 .brand-row b { text-align: right; color: var(--text); font-weight: 500; font-size: 12px; }
+
+/* Login */
+.app.locked .tabbar { display: none !important; }
+.app.locked { grid-template-columns: 1fr; }
+.view.login { display: flex; align-items: center; justify-content: center; padding: 24px; }
+.login-box { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
+.login-box .logo.big { width: 52px; height: 52px; }
+.login-box .logo.big svg { width: 28px; height: 28px; }
+.login-box h1 { margin: 6px 0 0; }
+.login-box input { height: 46px; padding: 0 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; outline: 0; font-size: 16px; }
+.login-box input:focus { border-color: var(--accent); }
+.login-box .err { margin: 0; min-height: 18px; color: var(--red); font-size: 13px; }
