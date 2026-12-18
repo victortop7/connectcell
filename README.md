@@ -10,11 +10,11 @@ Dados de exemplo ficam no navegador (localStorage). As conversas "ao vivo" são 
 - Gestão: automação, horário, equipe, botão para simular cliente chamando
 
 ## Rodar local
-    npx serve .
+    npx serve public
 
 ## Deploy
 GitHub Pages: Settings > Pages > branch main, pasta raiz.
-Cloudflare Pages: Create > Pages > conectar o repo, build command vazio, output directory `/`.
+Cloudflare: Workers & Pages > Connect to Git, deploy command `npx wrangler deploy` (config em wrangler.jsonc, site em public/).
 
 ## Próximo passo (versão real)
 Trocar o motor simulado por: Pages Functions em /functions/api, D1 para contatos e mensagens,
