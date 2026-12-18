@@ -47,6 +47,60 @@ async function addMessage(env: Env, phone: string, sender: string, body: string,
   return (res.meta.changes ?? 0) > 0;
 }
 
+const COLOR_EMOJI: Record<string, string> = { branco: '⚪', preto: '⚫', azul: '🔵', roxo: '🟣', verde: '🟢', cinza: '🔘', laranja: '🟠', amarelo: '💛', rosa: '🌸', dourado: '🟡', prata: '⚪', vermelho: '🔴' };
+
+const brl = (n: number) => 'R$' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+interface Product { id: number; category: string; brand: string; name: string; spec: string; colors: string; price: number; inst10: number | null; inst12: number | null; active: number; updated_at: number }
+
+function installments(p: Product, fee10: number, fee12: number) {
+  const i10 = p.inst10 ?? (fee10 > 0 ? Math.round(((p.price * (1 + fee10 / 100)) / 10) * 100) / 100 : null);
+  const i12 = p.inst12 ?? (fee12 > 0 ? Math.round(((p.price * (1 + fee12 / 100)) / 12) * 100) / 100 : null);
+  return { i10, i12 };
+}
+
+/* Card de orçamento no mesmo formato que a loja já manda no WhatsApp */
+function productCard(p: Product, fee10: number, fee12: number): string {
+  const { i10, i12 } = installments(p, fee10, fee12);
+  const icon = p.category === 'tablet' ? '💻' : '📲';
+  const colors = p.colors
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .map((c) => (COLOR_EMOJI[c.toLowerCase()] || '') + c)
+    .join(' / ');
+  const lines = [`${icon} ${p.name}${p.spec ? ' - ' + p.spec : ''}`];
+  if (colors) lines.push('Cores: ' + colors);
+  if (i10) lines.push('💳 10x de ' + brl(i10));
+  if (i12) lines.push('💳 12x de ' + brl(i12));
+  lines.push('💰 À vista: ' + brl(p.price) + ' (PIX/espécie)');
+  return lines.join('\n');
+}
+
+async function feeSettings(env: Env) {
+  return { fee10: Number((await getSetting(env, 'fee10_pct', '')) || 0), fee12: Number((await getSetting(env, 'fee12_pct', '')) || 0) };
+}
+
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+};
+
+function cleanProduct(b: Record<string, any>) {
+  return {
+    category: b.category === 'tablet' ? 'tablet' : 'celular',
+    brand: String(b.brand ?? '').slice(0, 40),
+    name: String(b.name ?? '').trim().slice(0, 120),
+    spec: String(b.spec ?? '').trim().slice(0, 60),
+    colors: String(b.colors ?? '').slice(0, 120),
+    price: num(b.price),
+    inst10: num(b.inst10),
+    inst12: num(b.inst12),
+    active: b.active === 0 || b.active === false ? 0 : 1,
+  };
+}
+
 async function readBody(req: Request): Promise<Record<string, any>> {
   try { return (await req.json()) as Record<string, any>; } catch { return {}; }
 }
@@ -72,6 +126,8 @@ async function listConversations(env: Env) {
       default_mode: await getSetting(env, 'default_mode', 'off'),
       promo: (await getSetting(env, 'promo', '1')) === '1',
       hours: await getSetting(env, 'hours', '09:00 às 19:00'),
+      fee10_pct: await getSetting(env, 'fee10_pct', ''),
+      fee12_pct: await getSetting(env, 'fee12_pct', ''),
     },
   };
 }
@@ -107,8 +163,38 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     await ensureContact(env, phone, '', now);
     if (b.brand) await env.DB.prepare('UPDATE contacts SET brand = ? WHERE phone = ?').bind(String(b.brand).slice(0, 40), phone).run();
     if (b.item) await env.DB.prepare('UPDATE contacts SET item = ? WHERE phone = ?').bind(String(b.item).slice(0, 120), phone).run();
-    if (STAGES.includes(b.stage)) await env.DB.prepare('UPDATE contacts SET stage = ? WHERE phone = ?').bind(b.stage, phone).run();
+    if (STAGES.includes(b.stage)) {
+      await env.DB.prepare('UPDATE contacts SET stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, b.stage, now, phone).run();
+    }
     return json({ ok: true });
+  }
+  // GET /api/n8n/catalog  -> tabela de preços já formatada para o agente
+  if (url.pathname === '/api/n8n/catalog' && req.method === 'GET') {
+    const { fee10, fee12 } = await feeSettings(env);
+    const r = await env.DB.prepare('SELECT * FROM products WHERE active = 1 ORDER BY category, brand, name, price').all<Product>();
+    if (!r.results.length) return json({ count: 0, text: 'TABELA DE PREÇOS VAZIA: não informe valores, diga que um vendedor vai passar o orçamento.' });
+    const text = r.results.map((p) => productCard(p, fee10, fee12)).join('\n\n---\n\n');
+    return json({ count: r.results.length, text });
+  }
+  // GET /api/n8n/followups -> quem está há mais de 1h sem responder o orçamento (marca como enviado)
+  if (url.pathname === '/api/n8n/followups' && req.method === 'GET') {
+    const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Fortaleza' }).format(new Date())) % 24;
+    if (hour < 8 || hour >= 21) return json({ items: [] });
+    const r = await env.DB.prepare(
+      `SELECT phone, name, item FROM contacts c
+       WHERE mode = 'auto' AND stage = 'orcamento' AND followups = 0 AND quote_at IS NOT NULL
+         AND quote_at <= ? AND quote_at >= ?
+         AND (SELECT sender FROM messages WHERE phone = c.phone ORDER BY id DESC LIMIT 1) IN ('bot', 'me')
+       LIMIT 20`,
+    ).bind(now - 3600000, now - 23 * 3600000).all<{ phone: string; name: string; item: string }>();
+    const items = [];
+    for (const c of r.results) {
+      await env.DB.prepare('UPDATE contacts SET followups = followups + 1 WHERE phone = ?').bind(c.phone).run();
+      const first = (c.name || '').split(' ')[0];
+      const text = `Oi${first ? ', ' + first : ''}! Passando para saber se você conseguiu ver o orçamento${c.item ? ' do ' + c.item : ''}. Posso te ajudar com mais alguma informação? 😊`;
+      items.push({ phone: c.phone, text });
+    }
+    return json({ items });
   }
   return json({ error: 'not found' }, 404);
 }
@@ -146,7 +232,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     if (action === 'stage' && req.method === 'POST') {
       const b = await readBody(req);
       if (!STAGES.includes(b.stage)) return json({ error: 'etapa inválida' }, 400);
-      await env.DB.prepare('UPDATE contacts SET stage = ? WHERE phone = ?').bind(b.stage, phone).run();
+      await env.DB.prepare('UPDATE contacts SET stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, b.stage, now, phone).run();
       return json({ ok: true });
     }
     if (action === 'send' && req.method === 'POST') {
@@ -178,9 +264,71 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     }
   }
 
+  if (p === '/api/products' && req.method === 'GET') {
+    const r = await env.DB.prepare('SELECT * FROM products ORDER BY category, brand, name, price').all<Product>();
+    const { fee10, fee12 } = await feeSettings(env);
+    return json({ products: r.results.map((x) => ({ ...x, calc: installments(x, fee10, fee12) })), fee10, fee12 });
+  }
+  if (p === '/api/products' && req.method === 'POST') {
+    const c = cleanProduct(await readBody(req));
+    if (!c.name || c.price === null) return json({ error: 'Informe nome e preço à vista' }, 400);
+    const r = await env.DB.prepare('INSERT INTO products (category, brand, name, spec, colors, price, inst10, inst12, active, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .bind(c.category, c.brand, c.name, c.spec, c.colors, c.price, c.inst10, c.inst12, c.active, now).run();
+    return json({ ok: true, id: r.meta.last_row_id });
+  }
+  if (p === '/api/products/adjust' && req.method === 'POST') {
+    const b = await readBody(req);
+    const pct = Number(b.percent);
+    if (!Number.isFinite(pct) || Math.abs(pct) > 50) return json({ error: 'Percentual inválido (use entre -50 e 50)' }, 400);
+    const f = 1 + pct / 100;
+    const where = b.category === 'tablet' || b.category === 'celular' ? "WHERE category = '" + b.category + "'" : '';
+    await env.DB.prepare(`UPDATE products SET price = ROUND(price * ?, 2), inst10 = CASE WHEN inst10 IS NULL THEN NULL ELSE ROUND(inst10 * ?, 2) END, inst12 = CASE WHEN inst12 IS NULL THEN NULL ELSE ROUND(inst12 * ?, 2) END, updated_at = ? ${where}`).bind(f, f, f, now).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/products/import' && req.method === 'POST') {
+    const b = await readBody(req);
+    const items = Array.isArray(b.items) ? b.items.slice(0, 300) : [];
+    let added = 0, updated = 0;
+    for (const raw of items) {
+      const c = cleanProduct(raw);
+      if (!c.name || c.price === null) continue;
+      const ex = await env.DB.prepare('SELECT id FROM products WHERE lower(name) = lower(?) AND lower(spec) = lower(?)').bind(c.name, c.spec).first<{ id: number }>();
+      if (ex) {
+        await env.DB.prepare('UPDATE products SET price = ?, colors = CASE WHEN ? != \'\' THEN ? ELSE colors END, brand = CASE WHEN ? != \'\' THEN ? ELSE brand END, active = 1, updated_at = ? WHERE id = ?').bind(c.price, c.colors, c.colors, c.brand, c.brand, now, ex.id).run();
+        updated++;
+      } else {
+        await env.DB.prepare('INSERT INTO products (category, brand, name, spec, colors, price, inst10, inst12, active, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(c.category, c.brand, c.name, c.spec, c.colors, c.price, c.inst10, c.inst12, 1, now).run();
+        added++;
+      }
+    }
+    return json({ ok: true, added, updated });
+  }
+  const pm = p.match(/^\/api\/products\/(\d+)$/);
+  if (pm) {
+    const id = Number(pm[1]);
+    if (req.method === 'PUT') {
+      const c = cleanProduct(await readBody(req));
+      if (!c.name || c.price === null) return json({ error: 'Informe nome e preço à vista' }, 400);
+      await env.DB.prepare('UPDATE products SET category=?, brand=?, name=?, spec=?, colors=?, price=?, inst10=?, inst12=?, active=?, updated_at=? WHERE id=?')
+        .bind(c.category, c.brand, c.name, c.spec, c.colors, c.price, c.inst10, c.inst12, c.active, now, id).run();
+      return json({ ok: true });
+    }
+    if (req.method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
+      return json({ ok: true });
+    }
+  }
+
   if (p === '/api/settings' && req.method === 'POST') {
     const b = await readBody(req);
     if (b.default_mode === 'auto' || b.default_mode === 'off') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('default_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.default_mode).run();
+    for (const k of ['fee10_pct', 'fee12_pct']) {
+      if (k in b) {
+        const v = b[k] === '' || b[k] === null ? '' : String(Number(String(b[k]).replace(',', '.')));
+        if (v === 'NaN') return json({ error: 'Taxa inválida' }, 400);
+        await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v).run();
+      }
+    }
     if (typeof b.promo === 'boolean') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('promo', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.promo ? '1' : '0').run();
     return json({ ok: true });
   }

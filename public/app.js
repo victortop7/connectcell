@@ -23,12 +23,13 @@ const ICON = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-6.5z"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.4"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>',
 };
 
 /* ============ Constantes ============ */
-const STORE = 'Cell Exemplo';
-const BRANDS = ['iPhone', 'Xiaomi', 'Poco', 'Realme', 'Infinix'];
+const STORE = 'MD Imports';
+const BRANDS = ['iPhone', 'Xiaomi', 'Poco', 'Realme', 'Infinix', 'Black Shark'];
 const STAGES = [
   { id: 'novo', label: 'Novo' },
   { id: 'atendimento', label: 'Em atendimento' },
@@ -46,7 +47,7 @@ const auth = { ok: !!localStorage.getItem(PW_KEY) };
 let prefs = { notify: true };
 try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY))); } catch { /* padrão */ }
 const state = { contacts: [], week: [0, 0, 0, 0, 0, 0, 0], settings: { default_mode: 'off', promo: true, hours: '' }, loaded: false };
-const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, sig: '', busy: false };
+const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, prodQuery: '', prodCat: 'todos', products: [], parsed: [], sig: '', busy: false };
 
 async function api(path, opts = {}) {
   const r = await fetch('/api' + path, {
@@ -187,7 +188,7 @@ const stageLabel = (id) => STAGES.find((s) => s.id === id).label;
 
 function tabbar(active) {
   const u = totalUnread();
-  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Conversas', ICON.chat], ['clientes', 'Clientes', ICON.users], ['gestao', 'Gestão', ICON.gear]];
+  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Conversas', ICON.chat], ['clientes', 'Clientes', ICON.users], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
   $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div><b>Connect</b><small>${esc(STORE)}</small></div></div>` + items.map(([id, label, icon]) =>
     `<a class="tab ${active === id ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>WhatsApp via Orkesio</div>`;
 }
@@ -367,6 +368,163 @@ function viewGestao() {
     <div class="section" style="margin-top:12px"><button class="btn danger block" data-logout>Sair</button></div>`;
 }
 
+
+/* ============ Preços ============ */
+const COLORS = ['preto', 'branco', 'azul', 'roxo', 'verde', 'cinza', 'laranja', 'amarelo', 'rosa', 'dourado', 'prata', 'vermelho', 'titanio', 'titânio'];
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const numOrNull = (v) => { const s = String(v).trim().replace(/\./g, '').replace(',', '.'); if (!s) return null; const n = Number(s); return isNaN(n) ? NaN : n; };
+const fmtIn = (n) => (n == null ? '' : Number(n).toFixed(2).replace('.', ','));
+const catOf = (name) => (/tablet|\bpad\b/i.test(name) ? 'tablet' : 'celular');
+const brandOf = (name) => (/black\s*shark/i.test(name) ? 'Black Shark' : /iphone/i.test(name) ? 'iPhone' : /poco/i.test(name) ? 'Poco' : /realme/i.test(name) ? 'Realme' : /infinix/i.test(name) ? 'Infinix' : /redmi|xiaomi|\bmi\b/i.test(name) ? 'Xiaomi' : '');
+
+async function loadProducts() {
+  const d = await api('/products');
+  ui.products = d.products;
+}
+
+function filteredProducts() {
+  const q = ui.prodQuery.trim().toLowerCase();
+  return ui.products.filter((p) => (ui.prodCat === 'todos' || p.category === ui.prodCat || (ui.prodCat === 'off' && !p.active))
+    && (!q || (p.name + ' ' + p.spec + ' ' + p.brand + ' ' + p.colors).toLowerCase().includes(q)));
+}
+
+function viewPrecos() {
+  $('#view').innerHTML = '<div class="top"><h1>Preços</h1><p class="sub">Carregando...</p></div>';
+  loadProducts().then(() => { if (location.hash.startsWith('#/precos')) paintPrecos(true); }).catch((e) => flash('Erro', e.message));
+}
+
+function paintPrecos(full) {
+  const list = filteredProducts();
+  const n = ui.products.length;
+  const row = (p) => `<button class="row prod ${p.active ? '' : 'inactive'}" data-prod="${p.id}"><div class="body"><div class="l1"><span class="name">${esc(p.name)} <span class="spec mono">${esc(p.spec)}</span></span><span class="time mono" style="color:var(--text);font-size:13px">${money(p.price)}</span></div><div class="l2"><span class="preview">${esc(p.colors || 'Sem cores')}</span><span class="time mono">${p.calc && p.calc.i10 ? '10x ' + money(p.calc.i10) : ''}</span></div></div></button>`;
+  const rows = list.length ? `<div class="group card">${list.map(row).join('')}</div>` : `<div class="empty"><b>${n ? 'Nada encontrado' : 'Tabela vazia'}</b><p>${n ? 'Tente outro termo.' : 'Toque em Importar lista e cole a lista de preços do WhatsApp.'}</p></div>`;
+  const cats = [['todos', 'Todos'], ['celular', 'Celulares'], ['tablet', 'Tablets'], ['off', 'Inativos']];
+  const html = `
+    <div class="top"><h1>Preços</h1><p class="sub">${n} aparelhos. A IA só cita preços desta tabela.</p></div>
+    <div class="toolbar"><button class="btn primary" data-pnew>Novo</button><button class="btn" data-pimport>Importar lista</button><button class="btn" data-padjust>Reajustar %</button><button class="btn" data-pfees>Parcelas</button></div>
+    <div class="search"><span class="ic">${ICON.search}</span><input id="q" placeholder="Buscar modelo, marca ou cor" value="${esc(ui.prodQuery)}" autocomplete="off"></div>
+    <div class="chips">${cats.map(([id, l]) => `<button class="chip ${ui.prodCat === id ? 'on' : ''}" data-pcat="${id}">${l}</button>`).join('')}</div>
+    <div id="plist" class="section">${rows}</div>`;
+  if (full || !$('#plist')) { $('#view').innerHTML = html; const q = $('#q'); if (q && ui.prodQuery) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  else { $('#plist').innerHTML = rows; document.querySelectorAll('[data-pcat]').forEach((b) => b.classList.toggle('on', b.dataset.pcat === ui.prodCat)); }
+}
+
+function prodSheet(id) {
+  const p = id ? ui.products.find((x) => String(x.id) === String(id)) : { name: '', spec: '', colors: '', price: '', inst10: null, inst12: null, active: 1, brand: '', category: 'celular' };
+  const f = state.settings;
+  const hint = f.fee10_pct || f.fee12_pct ? 'Em branco: calculado pelas taxas em Parcelas.' : 'Em branco: o cartão sai sem parcelas. Defina as taxas em Parcelas.';
+  openSheet(`
+    <h3>${id ? 'Editar aparelho' : 'Novo aparelho'}</h3>
+    <label class="lbl">Modelo</label><input class="inp" id="p-name" value="${esc(p.name)}" placeholder="Poco X8 Pro 5G">
+    <div class="two"><div><label class="lbl">Memória</label><input class="inp" id="p-spec" value="${esc(p.spec)}" placeholder="8GB/256GB"></div><div><label class="lbl">Marca</label><input class="inp" id="p-brand" value="${esc(p.brand)}" placeholder="Poco"></div></div>
+    <label class="lbl">Cores (separadas por vírgula)</label><input class="inp" id="p-colors" value="${esc(p.colors)}" placeholder="Preto, Branco, Verde">
+    <label class="lbl">À vista (PIX/espécie)</label><input class="inp mono" id="p-price" inputmode="decimal" value="${esc(fmtIn(p.price))}" placeholder="2599,90">
+    <div class="two"><div><label class="lbl">Parcela 10x</label><input class="inp mono" id="p-i10" inputmode="decimal" value="${esc(fmtIn(p.inst10))}" placeholder="auto"></div><div><label class="lbl">Parcela 12x</label><input class="inp mono" id="p-i12" inputmode="decimal" value="${esc(fmtIn(p.inst12))}" placeholder="auto"></div></div>
+    <p class="meta-line">${hint}</p>
+    <div class="two"><div><label class="lbl">Tipo</label><select class="inp" id="p-cat"><option value="celular" ${p.category === 'celular' ? 'selected' : ''}>Celular</option><option value="tablet" ${p.category === 'tablet' ? 'selected' : ''}>Tablet</option></select></div><div><label class="lbl">Na tabela da IA</label><select class="inp" id="p-active"><option value="1" ${p.active ? 'selected' : ''}>Disponível</option><option value="0" ${p.active ? '' : 'selected'}>Esgotado / oculto</option></select></div></div>
+    <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-psave="${id || 'new'}">Salvar</button></div>
+    ${id ? `<button class="btn danger block" style="margin-top:8px" data-pdel="${id}">Excluir</button>` : ''}`);
+}
+
+async function prodSave(id) {
+  const price = numOrNull($('#p-price').value), i10 = numOrNull($('#p-i10').value), i12 = numOrNull($('#p-i12').value);
+  const name = $('#p-name').value.trim();
+  if (!name) return flash('Falta o modelo', 'Escreva o nome do aparelho.');
+  if (price == null || isNaN(price) || price <= 0) return flash('Preço inválido', 'Digite o valor à vista, ex: 2599,90');
+  if (isNaN(i10) || isNaN(i12)) return flash('Parcela inválida', 'Use só números, ex: 292,27');
+  const body = { name, spec: $('#p-spec').value.trim(), brand: $('#p-brand').value.trim() || brandOf(name), colors: $('#p-colors').value.trim(), price, inst10: i10, inst12: i12, category: $('#p-cat').value, active: $('#p-active').value === '1' ? 1 : 0 };
+  try {
+    if (id === 'new') await api('/products', { method: 'POST', body }); else await api('/products/' + id, { method: 'PUT', body });
+    closeSheet(); await loadProducts(); paintPrecos(true);
+  } catch (e) { flash('Erro', e.message); }
+}
+
+async function prodDelete(id) {
+  if (!confirm('Excluir este aparelho da tabela?')) return;
+  try { await api('/products/' + id, { method: 'DELETE' }); closeSheet(); await loadProducts(); paintPrecos(true); } catch (e) { flash('Erro', e.message); }
+}
+
+function adjustSheet() {
+  openSheet(`
+    <h3>Reajustar preços</h3><p class="meta-line">Soma ou subtrai uma porcentagem de todos os aparelhos. As parcelas fixas também são reajustadas.</p>
+    <label class="lbl">Porcentagem (use negativo para baixar)</label><input class="inp mono" id="a-pct" inputmode="decimal" placeholder="3 ou -2,5">
+    <label class="lbl">Aplicar em</label><select class="inp" id="a-cat"><option value="">Todos</option><option value="celular">Só celulares</option><option value="tablet">Só tablets</option></select>
+    <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-pdoadjust>Aplicar</button></div>`);
+}
+async function doAdjust() {
+  const pct = numOrNull($('#a-pct').value);
+  if (pct == null || isNaN(pct) || pct === 0 || Math.abs(pct) > 50) return flash('Porcentagem inválida', 'Digite um valor entre -50 e 50.');
+  try { await api('/products/adjust', { method: 'POST', body: { percent: pct, category: $('#a-cat').value || undefined } }); closeSheet(); await loadProducts(); paintPrecos(true); flash('Preços reajustados', (pct > 0 ? '+' : '') + String(pct).replace('.', ',') + '%'); } catch (e) { flash('Erro', e.message); }
+}
+
+function feesSheet() {
+  const s = state.settings;
+  openSheet(`
+    <h3>Parcelas no cartão</h3><p class="meta-line">Taxa somada ao valor à vista para calcular 10x e 12x. Deixe em branco para não mostrar parcelas calculadas. Parcelas digitadas no aparelho têm prioridade.</p>
+    <div class="two"><div><label class="lbl">Taxa 10x (%)</label><input class="inp mono" id="f-10" inputmode="decimal" value="${esc(String(s.fee10_pct || '').replace('.', ','))}" placeholder="12"></div><div><label class="lbl">Taxa 12x (%)</label><input class="inp mono" id="f-12" inputmode="decimal" value="${esc(String(s.fee12_pct || '').replace('.', ','))}" placeholder="15"></div></div>
+    <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-psavefees>Salvar</button></div>`);
+}
+async function saveFees() {
+  const a = numOrNull($('#f-10').value), b = numOrNull($('#f-12').value);
+  if (isNaN(a) || isNaN(b)) return flash('Taxa inválida', 'Use só números, ex: 12,5');
+  try { await api('/settings', { method: 'POST', body: { fee10_pct: a == null ? '' : a, fee12_pct: b == null ? '' : b } }); closeSheet(); await loadList(); await loadProducts(); paintPrecos(true); } catch (e) { flash('Erro', e.message); }
+}
+
+/* Leitor da lista colada do WhatsApp */
+function parseList(text) {
+  const out = [];
+  let pending = null;
+  const noEmoji = (s) => s.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '');
+  for (let raw of text.split(/\r?\n/)) {
+    let line = raw.replace(/^\s*\[[^\]]*\]\s*[^:]{1,40}:\s*/, '').trim();
+    if (!line) continue;
+    const pm = line.match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/);
+    const price = pm ? Number(pm[1].replace(/\./g, '').replace(',', '.')) : null;
+    if (price && price >= 100) {
+      let head = pm.index > 0 ? line.slice(0, pm.index) : '';
+      const tail = line.slice(pm.index + pm[0].length);
+      if (!noEmoji(head).replace(/[=:\-–\s]/g, '') && pending) { head = pending; }
+      pending = null;
+      const colorsIn = (noEmoji(head + ' ' + tail).match(/\(([^)]*)\)/g) || []).join(' ') + ' ' + noEmoji(tail);
+      const found = [];
+      for (const c of COLORS) if (new RegExp('(^|[^a-zà-ú])' + c + '([^a-zà-ú]|$)', 'i').test(colorsIn)) found.push(cap(c === 'titanio' ? 'titânio' : c));
+      let name = noEmoji(head).replace(/\([^)]*\)/g, (m) => (COLORS.some((c) => new RegExp(c, 'i').test(m)) ? '' : m)).replace(/[=:\-–]+\s*$/g, '').replace(/\s+/g, ' ').trim();
+      let spec = '';
+      const sm = name.match(/(\d{1,2})\s*(?:gb)?\s*\/\s*(\d{2,4})\s*(?:gb)?/i);
+      if (sm) { spec = sm[1] + 'GB/' + sm[2] + 'GB'; name = name.replace(sm[0], ' ').replace(/\s+/g, ' ').trim(); }
+      name = name.replace(/^(tablet)\s+/i, 'Tablet ').trim();
+      if (name.length < 3) continue;
+      out.push({ name, spec, colors: [...new Set(found)].join(', '), price, brand: brandOf(name), category: catOf(name) });
+    } else {
+      const t = noEmoji(line).trim();
+      if (t.length >= 3 && t.length < 80) pending = t;
+    }
+  }
+  const seen = new Set();
+  return out.filter((p) => { const k = (p.name + '|' + p.spec).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+function importSheet() {
+  ui.parsed = [];
+  openSheet(`
+    <h3>Importar lista de preços</h3><p class="meta-line">Cole a lista do WhatsApp. Aparelhos que já existem (mesmo modelo e memória) têm o preço atualizado, os novos são adicionados. Você confere antes de salvar.</p>
+    <textarea class="inp" id="i-text" rows="9" placeholder="Redmi 15 8/256 4G global = 1.499,90 (preto, roxo)"></textarea>
+    <div id="i-prev"></div>
+    <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-pparse>Ler lista</button></div>`);
+}
+function doParse() {
+  ui.parsed = parseList($('#i-text').value);
+  if (!ui.parsed.length) { $('#i-prev').innerHTML = '<p class="meta-line" style="color:var(--red)">Não achei nenhum preço. Cada aparelho precisa de um valor como 1.499,90.</p>'; return; }
+  $('#i-prev').innerHTML = `<div class="lbl">${ui.parsed.length} aparelhos encontrados</div><div class="group card" style="max-height:220px;overflow:auto">${ui.parsed.map((p) => `<div class="setting"><div class="t"><b>${esc(p.name)} ${esc(p.spec)}</b><small>${esc(p.colors || 'sem cores')}</small></div><span class="mono">${money(p.price)}</span></div>`).join('')}</div>`;
+  $('.actions').innerHTML = '<button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-pdoimport>Salvar tudo</button>';
+}
+async function doImport() {
+  try {
+    const r = await api('/products/import', { method: 'POST', body: { items: ui.parsed } });
+    closeSheet(); await loadProducts(); paintPrecos(true); flash('Lista importada', `${r.added} novos, ${r.updated} atualizados`);
+  } catch (e) { flash('Erro', e.message); }
+}
+
 /* ============ Roteador ============ */
 function emptyDetail() {
   const d = $('#detail');
@@ -391,7 +549,7 @@ function route() {
   $('#detail').hidden = !split;
   if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
   $('#tabbar').classList.remove('off');
-  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, gestao: viewGestao }[page];
+  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, precos: viewPrecos, gestao: viewGestao }[page];
   if (!fn) { location.hash = '#/painel'; return; }
   if (split) { if (id && byId(id)) viewChat(id); else emptyDetail(); }
   tabbar(page);
@@ -410,12 +568,13 @@ function refresh() {
   const top = $('#view').scrollTop;
   tabbar(page);
   if (searching) return updateListOnly(page);
+  if (page === 'precos') return;
   ({ painel: viewPainel, conversas: viewConversas, clientes: viewClientes, gestao: viewGestao }[page] || (() => {}))();
   $('#view').scrollTop = top;
 }
 function updateListOnly(page) {
   const sel = $('#q'); const pos = sel.selectionStart;
-  ({ conversas: viewConversas, clientes: viewClientes }[page] || (() => {}))();
+  ({ conversas: viewConversas, clientes: viewClientes, precos: paintPrecos }[page] || (() => {}))();
   const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
 }
 
@@ -458,7 +617,7 @@ async function doLogin(pw) {
 
 /* ============ Eventos ============ */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close]');
+  const t = e.target.closest('[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees]');
   if (!t) return;
   const d = t.dataset;
   if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
@@ -477,12 +636,23 @@ document.addEventListener('click', (e) => {
   }
   else if ('logout' in d) { localStorage.removeItem(PW_KEY); auth.ok = false; state.contacts = []; ui.sig = ''; showLogin(); }
   else if ('sheetClose' in d) closeSheet();
+  else if (d.pcat) { ui.prodCat = d.pcat; paintPrecos(); }
+  else if (d.prod || 'pnew' in d) prodSheet(d.prod || null);
+  else if ('padjust' in d) adjustSheet();
+  else if ('pimport' in d) importSheet();
+  else if ('pfees' in d) feesSheet();
+  else if ('psave' in d) prodSave(d.psave);
+  else if ('pdel' in d) prodDelete(d.pdel);
+  else if ('pdoadjust' in d) doAdjust();
+  else if ('pparse' in d) doParse();
+  else if ('pdoimport' in d) doImport();
+  else if ('psavefees' in d) saveFees();
 });
 
 document.addEventListener('input', (e) => {
   if (e.target.id === 'q') {
     const page = location.hash.replace('#/', '').split('/')[0];
-    if (page === 'conversas') ui.chatQuery = e.target.value; else ui.cliQuery = e.target.value;
+    if (page === 'conversas') ui.chatQuery = e.target.value; else if (page === 'precos') ui.prodQuery = e.target.value; else ui.cliQuery = e.target.value;
     updateListOnly(page);
   } else if (e.target.id === 'input') {
     const i = e.target; i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight, 120) + 'px';
