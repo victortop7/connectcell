@@ -212,8 +212,8 @@ h1 { margin: 4px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em
 .panel .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
 
 /* Toast */
-.toast { position: absolute; left: 12px; right: 12px; top: calc(10px + var(--safe-t)); z-index: 60; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border-2); border-left: 3px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 13px; transform: translateY(-140%); transition: transform .25s; cursor: pointer; }
-.toast.show { transform: none; }
+.toast { position: absolute; left: 12px; right: 12px; top: calc(10px + var(--safe-t)); z-index: 60; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border-2); border-left: 3px solid var(--accent); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: 13px; transform: translateY(-200%); opacity: 0; pointer-events: none; transition: transform .25s, opacity .25s; cursor: pointer; }
+.toast.show { transform: none; opacity: 1; pointer-events: auto; }
 .toast b { display: block; font-size: 13px; }
 .toast span { color: var(--dim); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -259,7 +259,7 @@ h1 { margin: 4px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em
   .app:not(.split) .top { padding: 28px 24px 8px; }
   .app:not(.split) .kpis { grid-template-columns: repeat(4, 1fr); padding: 8px 24px; gap: 14px; }
   .app:not(.split) .section, .app:not(.split) .funnel { padding-left: 24px; padding-right: 24px; }
-  .app:not(.split) .funnel { margin-left: auto; margin-right: auto; padding: 0 24px; height: 8px; box-sizing: content-box; }
+  .app:not(.split) .funnel { margin: 4px auto 0; padding: 0; width: calc(min(100%, 960px) - 48px); }
   .app:not(.split) .chips { padding: 10px 24px; }
   .app:not(.split) .search { margin: 0 auto; width: calc(100% - 48px); }
   .app:not(.split) .group { margin-left: auto; margin-right: auto; width: calc(100% - 48px); }
