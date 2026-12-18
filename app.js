@@ -27,67 +27,69 @@ const ICON = {
 };
 
 /* ============ Dados de exemplo ============ */
-const STORE = 'Ótica Exemplo';
+const STORE = 'Cell Exemplo';
+const BRANDS = ['iPhone', 'Xiaomi', 'Poco', 'Realme', 'Infinix'];
 const STAGES = [
   { id: 'novo', label: 'Novo' },
   { id: 'atendimento', label: 'Em atendimento' },
-  { id: 'receita', label: 'Receita enviada' },
   { id: 'orcamento', label: 'Orçamento' },
-  { id: 'fechado', label: 'Fechado' },
+  { id: 'reservado', label: 'Reservado (sinal)' },
+  { id: 'fechado', label: 'Vendido' },
 ];
 const MODES = { auto: 'Automático', human: 'Humano', off: 'Desligado' };
-const QUICK = ['Olá! Como posso ajudar?', 'Pode enviar a foto da receita?', 'Funcionamos das 9h às 18h', 'Posso agendar seu exame de vista?', 'Vou preparar seu orçamento'];
+const QUICK = ['Olá! Como posso ajudar?', 'Qual modelo você procura?', 'Temos pronta entrega, quer ver?', 'Aceitamos seu aparelho na troca', 'Funcionamos das 9h às 19h', 'Vou separar para você'];
 const CUSTOMER_LINES = [
-  'Qual o valor da lente multifocal?',
-  'Vocês parcelam no cartão?',
+  'Quanto está o iPhone 13 de 128GB?',
+  'Tem o Poco X6 Pro em estoque?',
+  'Vocês aceitam meu aparelho na troca?',
+  'Quanto fica a troca de tela do Redmi Note?',
+  'Parcela em quantas vezes?',
+  'Tem garantia?',
+  'Vocês têm Infinix Note 40 e Realme C67?',
   'Que horas vocês fecham hoje?',
-  'Tenho receita nova, posso mandar a foto?',
-  'Quero ver armações femininas',
-  'Meu óculos já ficou pronto?',
-  'Vocês fazem exame de vista?',
-  'Obrigada, vou passar aí hoje',
+  'Obrigado, passo aí hoje',
 ];
 
-const mk = (id, name, phone, stage, mode, unread, msgs) => ({ id, name, phone, stage, mode, unread, msgs });
+const mk = (id, name, phone, brand, item, stage, mode, unread, msgs) => ({ id, name, phone, brand, item, stage, mode, unread, msgs });
 function seed() {
   const n = Date.now(), m = 60000;
   const c = (from, text, ago) => ({ from, text, t: n - ago * m });
   return {
     contacts: [
-      mk('c1', 'Mariana Teixeira', '(85) 98812-4471', 'orcamento', 'human', 2, [
-        c('c', 'Boa tarde! Vi o anúncio das lentes', 48), c('me', 'Boa tarde, Mariana! Tudo bem? Pode me mandar a receita?', 46),
-        c('c', 'Mandei agora', 41), c('me', 'Recebi! Vou montar o orçamento com 2 opções de armação', 38),
-        c('c', 'Perfeito, e parcela em quantas vezes?', 4), c('c', 'Pode ser no cartão', 3)]),
-      mk('c2', 'Carlos Henrique', '(85) 99731-0022', 'atendimento', 'auto', 1, [
-        c('c', 'Vocês trabalham com lente de contato?', 22), c('bot', 'Olá, Carlos! Sim, trabalhamos com lentes de contato. Você usa grau ou é só estética?', 22),
-        c('c', 'Uso grau, miopia', 9), c('bot', 'Certo! Se tiver a receita, pode enviar a foto aqui que já consulto os valores para você.', 9),
-        c('c', 'Mando mais tarde', 2)]),
-      mk('c3', 'Fernanda Lima', '(85) 98644-9103', 'receita', 'auto', 0, [
-        c('c', '[Foto da receita]', 130), c('bot', 'Recebi sua receita, Fernanda! Em instantes uma atendente confirma os valores.', 129),
-        c('me', 'Fernanda, sua receita é de longe e perto. Indico lente multifocal. Posso explicar?', 100), c('c', 'Pode sim', 95)]),
-      mk('c4', 'João Paulo Ribeiro', '(85) 99120-7788', 'fechado', 'human', 0, [
-        c('c', 'Meu óculos já ficou pronto?', 300), c('me', 'Ficou sim, João! Pode retirar hoje até as 18h', 290), c('c', 'Passo aí agora, obrigado', 285)]),
-      mk('c5', 'Patrícia Gomes', '(85) 98505-3319', 'novo', 'auto', 1, [
-        c('c', 'Que horas vocês fecham hoje?', 6), c('bot', 'Hoje funcionamos até as 18h. Posso ajudar com algo mais?', 6), c('c', 'Vocês fazem exame de vista?', 1)]),
-      mk('c6', 'Roberto Alves', '(85) 99977-6540', 'atendimento', 'off', 0, [
-        c('c', 'Ainda tem a promoção de armação?', 1500), c('me', 'Tem sim, vai até sexta', 1490)]),
-      mk('c7', 'Luciana Mota', '(85) 98233-1180', 'orcamento', 'human', 0, [
-        c('me', 'Luciana, seu orçamento ficou em R$ 489,00 em até 6x', 2900), c('c', 'Vou conversar com meu marido e te falo', 2880)]),
-      mk('c8', 'Ana Beatriz Souza', '(85) 98411-2096', 'novo', 'auto', 0, [
-        c('c', 'Olá', 4300), c('bot', 'Olá, Ana! Bem-vinda à Ótica Exemplo. Como posso ajudar?', 4300)]),
+      mk('c1', 'Mariana Teixeira', '(85) 98812-4471', 'iPhone', 'iPhone 13 128GB', 'orcamento', 'human', 2, [
+        c('c', 'Boa tarde! Vi o iPhone 13 no anúncio', 48), c('me', 'Boa tarde, Mariana! Temos sim, lacrado e com 1 ano de garantia. Qual cor você prefere?', 46),
+        c('c', 'Azul. Aceita meu iPhone 11 na troca?', 41), c('me', 'Aceitamos! Me manda a bateria (%) e se tem algum detalhe na tela que eu avalio', 38),
+        c('c', 'Bateria 84%, tela perfeita', 4), c('c', 'Parcela em quantas vezes?', 3)]),
+      mk('c2', 'Carlos Henrique', '(85) 99731-0022', 'Poco', 'Poco X6 Pro 256GB', 'atendimento', 'auto', 1, [
+        c('c', 'Tem o Poco X6 Pro?', 22), c('bot', 'Olá, Carlos! Temos o Poco X6 Pro sim. Você prefere 256GB ou 512GB?', 22),
+        c('c', '256 mesmo', 9), c('bot', 'Ótima escolha! Quer que eu separe uma unidade e passe as formas de pagamento?', 9),
+        c('c', 'Vou ver com minha esposa e já falo', 2)]),
+      mk('c3', 'Fernanda Lima', '(85) 98644-9103', 'Xiaomi', 'Redmi Note 13', 'reservado', 'auto', 0, [
+        c('c', 'Quero o Redmi Note 13 de 256GB', 130), c('bot', 'Perfeito, Fernanda! Posso reservar com um sinal. Em instantes uma atendente confirma tudo.', 129),
+        c('me', 'Fernanda, reservei o seu aparelho até amanhã às 18h. Pode vir buscar?', 100), c('c', 'Passo aí amanhã cedo', 95)]),
+      mk('c4', 'João Paulo Ribeiro', '(85) 99120-7788', 'Realme', 'Realme C67', 'fechado', 'human', 0, [
+        c('c', 'Meu Realme já chegou?', 300), c('me', 'Chegou sim, João! Pode retirar hoje até as 19h', 290), c('c', 'Passo aí agora, obrigado', 285)]),
+      mk('c5', 'Patrícia Gomes', '(85) 98505-3319', 'Infinix', 'Infinix Note 40', 'novo', 'auto', 1, [
+        c('c', 'Que horas vocês fecham hoje?', 6), c('bot', 'Hoje funcionamos até as 19h. Posso ajudar com algo mais?', 6), c('c', 'Vocês têm Infinix Note 40?', 1)]),
+      mk('c6', 'Roberto Alves', '(85) 99977-6540', 'iPhone', 'Troca de tela iPhone 12', 'atendimento', 'off', 0, [
+        c('c', 'Quanto fica a troca de tela do iPhone 12?', 1500), c('me', 'Faço por R$ 690, com garantia de 90 dias', 1490)]),
+      mk('c7', 'Luciana Mota', '(85) 98233-1180', 'Xiaomi', 'Xiaomi 13T', 'orcamento', 'human', 0, [
+        c('me', 'Luciana, o Xiaomi 13T ficou em R$ 2.890,00 em até 10x', 2900), c('c', 'Vou conversar com meu marido e te falo', 2880)]),
+      mk('c8', 'Ana Beatriz Souza', '(85) 98411-2096', 'Poco', 'Poco C65', 'novo', 'auto', 0, [
+        c('c', 'Olá', 4300), c('bot', 'Olá, Ana! Bem-vinda à Cell Exemplo. Qual aparelho você procura?', 4300)]),
     ],
     team: [
-      { id: 't1', name: 'Jéssica Rocha', role: 'Atendente', online: true, hoje: 14, tempo: '2 min' },
-      { id: 't2', name: 'Natália Pinto', role: 'Atendente', online: true, hoje: 11, tempo: '3 min' },
-      { id: 't3', name: 'Rafael Costa', role: 'Gerente', online: false, hoje: 3, tempo: '6 min' },
+      { id: 't1', name: 'Jéssica Rocha', role: 'Vendedora', online: true, hoje: 14, tempo: '2 min' },
+      { id: 't2', name: 'Natália Pinto', role: 'Vendedora', online: true, hoje: 11, tempo: '3 min' },
+      { id: 't3', name: 'Rafael Costa', role: 'Técnico', online: false, hoje: 3, tempo: '6 min' },
     ],
-    settings: { promo: true, aiDefault: true, notify: true, store: 'Loja Centro', hours: '09:00 às 18:00' },
+    settings: { promo: true, aiDefault: true, notify: true, store: 'Loja Centro', hours: '09:00 às 19:00' },
     week: [18, 24, 21, 30, 27, 16, 0],
   };
 }
 
 /* ============ Estado ============ */
-const KEY = 'connect-mobile.v1';
+const KEY = 'connect-mobile.v2';
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
 if (!state || !state.contacts) state = seed();
@@ -103,14 +105,17 @@ const openId = () => (location.hash.match(/^#\/conversas\/(\w+)/) || [])[1] || n
 /* ============ Motor de conversa (simulado) ============ */
 function botReply(text) {
   const t = text.toLowerCase();
+  const brand = BRANDS.find((b) => t.includes(b.toLowerCase()));
   if (/hor[aá]rio|fecha|abre|funciona/.test(t)) return `Funcionamos todos os dias das ${state.settings.hours}. Será um prazer te receber!`;
-  if (/valor|pre[cç]o|quanto|custa/.test(t)) return 'Os valores variam conforme o grau e o tipo de lente. Se puder enviar a foto da receita, já consulto o valor exato para você.';
-  if (/parcel|cart[aã]o|pix|pag/.test(t)) return 'Parcelamos em até 6x sem juros no cartão. No Pix temos 5% de desconto.';
-  if (/receita/.test(t)) return 'Pode enviar a foto da receita por aqui. Uma atendente confirma tudo em instantes.';
-  if (/exame/.test(t)) return 'Fazemos exame de vista sim! Quer que eu agende um horário para você?';
-  if (/promo|armaç|armac/.test(t)) return state.settings.promo ? 'Temos promoção de armações e lentes até sexta. Quer ver as opções?' : 'Temos várias opções de armações. Quer ver algumas?';
-  if (/pronto|ficou/.test(t)) return 'Vou verificar com a loja e já te retorno, ok?';
-  return 'Certo! Já anotei aqui. Uma atendente vai continuar o atendimento com você em breve.';
+  if (/troca de tela|bateria|conserto|assist[eê]ncia|quebr/.test(t)) return 'Fazemos assistência técnica na hora, com garantia. Me diga o modelo do aparelho que já passo o valor.';
+  if (/troca|meu aparelho|usado|entrada/.test(t)) return 'Aceitamos seu aparelho como parte do pagamento. Me envie o modelo, a bateria e fotos para avaliarmos.';
+  if (/garantia/.test(t)) return 'Aparelhos novos têm 1 ano de garantia. Seminovos têm 90 dias. Assistência também tem garantia.';
+  if (/parcel|cart[aã]o|pix|pag/.test(t)) return 'Parcelamos em até 12x no cartão. No Pix temos desconto.';
+  if (/valor|pre[cç]o|quanto|custa/.test(t)) return brand ? `Os valores do ${brand} variam por modelo e armazenamento. Me diga qual modelo e já te passo o valor atualizado.` : 'Qual modelo e armazenamento você procura? Já te passo o valor atualizado.';
+  if (/estoque|tem |dispon|pronta/.test(t)) return brand ? `Temos ${brand} com pronta entrega. Qual modelo você quer? Vou conferir o estoque agora.` : 'Qual modelo você procura? Vou conferir o estoque agora.';
+  if (/promo|ofert|desconto/.test(t)) return state.settings.promo ? 'Estamos com ofertas da semana em iPhone, Xiaomi e Poco. Quer ver as opções?' : 'Temos várias opções de aparelhos. Quer ver algumas?';
+  if (brand) return `Trabalhamos com ${brand}! Qual modelo e armazenamento você procura?`;
+  return 'Certo! Já anotei aqui. Um vendedor vai continuar o atendimento com você em breve.';
 }
 
 function after(ms, fn) { const id = setTimeout(fn, ms); ui.timers.push(id); return id; }
@@ -222,12 +227,18 @@ function viewPainel() {
       <div class="kpi accent fade-up" style="animation-delay:.04s"><div class="l">Conversas</div><div class="v">${cs.length}</div><div class="d">${cs.filter((c) => c.mode === 'auto').length} no automático</div></div>
       <div class="kpi amber fade-up" style="animation-delay:.08s"><div class="l">Não lidas</div><div class="v">${totalUnread()}</div><div class="d">${pend.length} esperando resposta</div></div>
       <div class="kpi blue fade-up" style="animation-delay:.12s"><div class="l">Orçamentos</div><div class="v">${orc}</div><div class="d">em negociação</div></div>
-      <div class="kpi fade-up" style="animation-delay:.16s"><div class="l">Fechados</div><div class="v">${fechados}</div><div class="d">${novos} leads novos</div></div>
+      <div class="kpi fade-up" style="animation-delay:.16s"><div class="l">Vendidos</div><div class="v">${fechados}</div><div class="d">${novos} leads novos</div></div>
     </div>
     <div class="section">
       <div class="section-title"><h2>Leads por dia</h2></div>
       <div class="card chart fade-up" style="animation-delay:.2s">
         <div class="bars">${week.map((v, i) => `<div class="bar ${i === 6 ? 'today' : ''}"><b>${v}</b><i style="height:${Math.max(4, (v / mx) * 78)}px"></i><span>${days[i]}</span></div>`).join('')}</div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title"><h2>Interesse por marca</h2></div>
+      <div class="card" style="padding:6px 14px">
+        ${BRANDS.map((b) => { const n = cs.filter((c) => c.brand === b).length; return `<div class="brand-row"><span>${b}</span><div class="brand-bar"><i style="width:${(n / Math.max(cs.length, 1)) * 100}%"></i></div><b class="mono">${n}</b></div>`; }).join('')}
       </div>
     </div>
     <div class="section">
@@ -258,13 +269,13 @@ function viewConversas() {
   const f = ui.chatFilter;
   const list = state.contacts
     .filter((c) => (f === 'todas' ? true : f === 'naolidas' ? c.unread > 0 : f === 'auto' ? c.mode === 'auto' : c.mode === 'human'))
-    .filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q))
+    .filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q) || c.item.toLowerCase().includes(q))
     .sort((a, b) => last(b).t - last(a).t);
   const count = (fn) => state.contacts.filter(fn).length;
   const chips = [['todas', 'Todas', state.contacts.length], ['naolidas', 'Não lidas', count((c) => c.unread > 0)], ['auto', 'Automático', count((c) => c.mode === 'auto')], ['human', 'Humano', count((c) => c.mode === 'human')]];
   $('#view').innerHTML = `
     <div class="top"><h1>Conversas</h1><p class="sub">Atendimento ao vivo</p></div>
-    <label class="search">${ICON.search}<input id="q" type="search" placeholder="Buscar nome ou telefone" value="${esc(ui.chatQuery)}" autocomplete="off" /></label>
+    <label class="search">${ICON.search}<input id="q" type="search" placeholder="Buscar nome, telefone ou aparelho" value="${esc(ui.chatQuery)}" autocomplete="off" /></label>
     <div class="chips">${chips.map(([id, l, n]) => `<button class="chip ${f === id ? 'on' : ''}" data-chatf="${id}">${l}<span class="c">${n}</span></button>`).join('')}</div>
     <div class="list">${list.length ? list.map(rowChat).join('') : '<div class="empty">Nenhuma conversa encontrada.</div>'}</div>`;
 }
@@ -289,7 +300,7 @@ function viewChat(id) {
     <header class="chat-head">
       <button class="icon-btn" data-back aria-label="Voltar">${ICON.back}</button>
       <div class="avatar sm">${esc(initials(c.name))}</div>
-      <div class="who"><b>${esc(c.name)}</b><small id="status">${esc(c.phone)}</small></div>
+      <div class="who"><b>${esc(c.name)}</b><small id="status">${esc(c.phone)} · ${esc(c.item)}</small></div>
       <button class="icon-btn" data-client="${c.id}" aria-label="Detalhes do cliente">${ICON.more}</button>
     </header>
     <div class="modebar" id="modebar">${Object.entries(MODES).map(([k, l]) => `<button data-mode="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -311,7 +322,7 @@ function paintChat(c, force) {
   $('#modebar').innerHTML = Object.entries(MODES).map(([k, l]) => `<button data-mode="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('');
   const st = $('#status');
   if (ui.typing && ui.typing.id === c.id) { st.textContent = ui.typing.who === 'bot' ? 'IA digitando...' : 'digitando...'; st.className = 'live'; }
-  else { st.textContent = c.phone; st.className = ''; }
+  else { st.textContent = c.phone + ' · ' + c.item; st.className = ''; }
 }
 
 function viewClientes() {
@@ -331,7 +342,7 @@ function viewClientes() {
         <div class="avatar">${esc(initials(c.name))}</div>
         <div class="body">
           <div class="l1"><span class="name">${esc(c.name)}</span><span class="tag stage s-${c.stage}">${stageLabel(c.stage)}</span></div>
-          <div class="l2"><span class="preview mono" style="font-size:12px">${esc(c.phone)}</span>${modeTag(c.mode)}</div>
+          <div class="l2"><span class="preview">${esc(c.item)}</span>${modeTag(c.mode)}</div>
         </div></button>`).join('') : '<div class="empty">Nenhum cliente neste filtro.</div>'}</div>`;
 }
 
@@ -339,7 +350,7 @@ function clientSheet(id) {
   const c = byId(id);
   openSheet(`
     <h3>${esc(c.name)}</h3>
-    <div class="meta-line mono">${esc(c.phone)}</div>
+    <div class="meta-line"><span class="mono">${esc(c.phone)}</span> · ${esc(c.item)}</div>
     <div class="lbl">Etapa do funil</div>
     <div class="stages">${STAGES.map((s) => `<button data-stage="${s.id}" data-cid="${c.id}" class="${c.stage === s.id ? 'on' : ''}">${s.label}${c.stage === s.id ? '<span class="mono" style="font-size:11px;color:var(--accent)">atual</span>' : ''}</button>`).join('')}</div>
     <div class="actions">
@@ -356,7 +367,7 @@ function viewGestao() {
     <div class="section"><div class="section-title"><h2>Atendimento automático</h2></div></div>
     <div class="group card">
       <div class="setting"><div class="t"><b>IA responde novos contatos</b><small>Novas conversas entram no modo Automático</small></div>${sw('aiDefault')}</div>
-      <div class="setting"><div class="t"><b>Promoções ativas</b><small>A IA divulga a campanha da semana</small></div>${sw('promo')}</div>
+      <div class="setting"><div class="t"><b>Promoções ativas</b><small>A IA divulga as ofertas da semana</small></div>${sw('promo')}</div>
       <div class="setting"><div class="t"><b>Avisos de mensagem</b><small>Mostrar aviso quando chegar cliente</small></div>${sw('notify')}</div>
     </div>
     <div class="section"><div class="section-title"><h2>Loja e horário</h2></div></div>
