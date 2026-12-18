@@ -1,0 +1,14 @@
+{
+  "name": "Connect Mobile",
+  "short_name": "Connect",
+  "description": "Gestão e atendimento ao vivo para celular",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1111",
+  "theme_color": "#0e1111",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
