@@ -100,7 +100,7 @@ async function loadMessages(c, force) {
   const d = await api(`/conversations/${c.id}/messages?after=${c.lastId || 0}`);
   if (!d.messages.length && !force && c.loaded) return;
   for (const m of d.messages) {
-    c.msgs.push({ from: m.sender, text: m.body, t: m.created_at });
+    c.msgs.push({ id: m.id, from: m.sender, text: m.body, t: m.created_at, type: m.type, name: m.file_name, available: m.available });
     c.lastId = Math.max(c.lastId || 0, m.id);
   }
   const first = !c.loaded;
@@ -268,7 +268,8 @@ function viewConversas() {
 function msgHtml(m) {
   if (m.from === 'sys') return `<div class="sys">${esc(m.text)}</div>`;
   const by = m.from === 'bot' ? '<div class="by">Atendimento automático</div>' : '';
-  return `<div class="msg ${m.from}">${by}${esc(m.text)}<div class="meta">${fmtTime(m.t)}</div></div>`;
+  const content = m.type && m.type !== 'texto' ? mediaHtml(m) : esc(m.text);
+  return `<div class="msg ${m.from}" data-mid="${m.id}">${by}${content}<div class="meta">${fmtTime(m.t)}</div></div>`;
 }
 function typingHtml(c) {
   if (!ui.typing || ui.typing.id !== c.id) return '';
@@ -293,8 +294,10 @@ function viewChat(id) {
     <div class="modebar" id="modebar">${Object.entries(MODES).map(([k, l]) => `<button data-mode="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="msgs" id="msgs"></div>
     <div class="picker" id="picker" hidden></div>
+    ${mediaBars()}
     <form class="composer" id="composer">
       <button class="bolt" type="button" data-bolt aria-label="Respostas rápidas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" width="20" height="20"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></button>
+      ${mediaButtons()}
       <textarea id="input" rows="1" placeholder="Digite uma mensagem" enterkeyhint="send"></textarea>
       <button class="send" type="submit" id="sendbtn" aria-label="Enviar" disabled>${ICON.send}</button>
     </form>`;
@@ -307,7 +310,7 @@ function paintChat(c, force) {
   const box = $('#msgs');
   if (!box) return;
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-  box.innerHTML = c.msgs.map(msgHtml).join('') + typingHtml(c);
+  syncMessages(box, c);
   if (force || near) box.scrollTop = box.scrollHeight;
   $('#modebar').innerHTML = Object.entries(MODES).map(([k, l]) => `<button data-mode="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('');
   const st = $('#status');

@@ -1,5 +1,6 @@
 import { handleCrm, listStages, stageExists } from './crm';
 import { setStage, onMessage, advanceFunnels, reactivationQueue } from './funis';
+import { handleUpload, servePublicFile, sendFile, mediaLink, typeOf, LABEL } from './midia';
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -42,10 +43,10 @@ async function ensureContact(env: Env, phone: string, name: string, now: number)
   if (name) await env.DB.prepare("UPDATE contacts SET name = ? WHERE phone = ? AND name = ''").bind(name, phone).run();
 }
 
-async function addMessage(env: Env, phone: string, sender: string, body: string, extId: string | null, now: number): Promise<boolean> {
+async function addMessage(env: Env, phone: string, sender: string, body: string, extId: string | null, now: number, media: { type: string; name?: string; fileId?: string } = { type: 'texto' }): Promise<boolean> {
   const res = await env.DB.prepare(
-    'INSERT INTO messages (phone, sender, body, ext_id, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
-  ).bind(phone, sender, body, extId, now).run();
+    'INSERT INTO messages (phone, sender, body, ext_id, created_at, type, file_name, file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+  ).bind(phone, sender, body, extId, now, media.type, media.name ?? '', media.fileId ?? null).run();
   return (res.meta.changes ?? 0) > 0;
 }
 
@@ -103,6 +104,17 @@ function cleanProduct(b: Record<string, any>) {
   };
 }
 
+/* Depois que o atendente envia algo: assume a conversa, pausa o agente e anda o funil */
+async function afterSend(env: Env, phone: string, mode: string, text: string, extId: string | null, now: number, media?: { type: string; name?: string; fileId?: string }) {
+  if (mode === 'auto') {
+    await env.DB.prepare("UPDATE contacts SET mode = 'human' WHERE phone = ?").bind(phone).run();
+    await addMessage(env, phone, 'sys', 'Atendente assumiu a conversa', null, now);
+  }
+  await addMessage(env, phone, 'me', text, extId, now + 1, media);
+  await onMessage(env, phone, false, now + 1);
+  await env.DB.prepare("UPDATE contacts SET last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now + 1, phone).run();
+}
+
 async function readBody(req: Request): Promise<Record<string, any>> {
   try { return (await req.json()) as Record<string, any>; } catch { return {}; }
 }
@@ -144,10 +156,13 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     const b = await readBody(req);
     const phone = cleanPhone(b.phone);
     const from = SENDERS.includes(b.from) ? b.from : 'c';
-    const text = String(b.text ?? '').slice(0, 4000);
+    let text = String(b.text ?? '').slice(0, 4000);
+    const type = typeOf(b.type);
+    // mídia sem legenda chega como [AudioMessage]: troca por [Áudio]
+    if (type !== 'texto' && (!text || /^\[\w+\]$/.test(text))) text = `[${LABEL[type]}]`;
     if (!phone || !text) return json({ error: 'phone e text são obrigatórios' }, 400);
     await ensureContact(env, phone, String(b.name ?? '').slice(0, 120), now);
-    const added = await addMessage(env, phone, from, text, b.ext_id ? String(b.ext_id) : null, now);
+    const added = await addMessage(env, phone, from, text, b.ext_id ? String(b.ext_id) : null, now, { type, name: String(b.file_name ?? '').slice(0, 120) });
     if (b.origin === 'anuncio') await env.DB.prepare("UPDATE contacts SET origin = 'anuncio' WHERE phone = ? AND origin = ''").bind(phone).run();
     if (added) {
       if (from !== 'sys') await onMessage(env, phone, from === 'c', now);
@@ -220,9 +235,13 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
   if (crm) return crm;
   const now = Date.now();
   const p = url.pathname;
+  const up = await handleUpload(req, env, url);
+  if (up) return up;
+  const media = p.match(/^\/api\/media\/(\d+)$/);
+  if (media && req.method === 'GET') return mediaLink(env, url.origin, Number(media[1]));
   if (p === '/api/conversations' && req.method === 'GET') return json(await listConversations(env));
 
-  const m = p.match(/^\/api\/conversations\/(\d+)(?:\/(messages|read|mode|stage|send))?$/);
+  const m = p.match(/^\/api\/conversations\/(\d+)(?:\/(messages|read|mode|stage|send|send-media))?$/);
   if (m) {
     const phone = m[1];
     const action = m[2];
@@ -236,8 +255,14 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     }
     if (action === 'messages' && req.method === 'GET') {
       const after = Number(url.searchParams.get('after') || 0);
-      const r = await env.DB.prepare('SELECT id, sender, body, created_at FROM messages WHERE phone = ? AND id > ? ORDER BY id ASC LIMIT 500').bind(phone, after).all();
-      return json({ messages: r.results });
+      const r = await env.DB.prepare('SELECT id, sender, body, created_at, type, file_name, ext_id, file_id FROM messages WHERE phone = ? AND id > ? ORDER BY id ASC LIMIT 500').bind(phone, after).all<{ id: number; sender: string; body: string; created_at: number; type: string; file_name: string; ext_id: string | null; file_id: string | null }>();
+      const messages = r.results.map(({ ext_id, file_id, ...x }) => {
+        // mensagens antigas, de antes das mídias: descobre o tipo pelo texto gravado
+        const old = x.type === 'texto' && x.sender !== 'sys' ? (x.body.match(/^\[(\w+Message)\]$/)?.[1] ?? (x.body.startsWith('[Áudio transcrito]') ? 'AudioMessage' : '')) : '';
+        const type = old ? typeOf(old) : x.type;
+        return { ...x, type, available: type !== 'texto' && !!(ext_id || file_id) };
+      });
+      return json({ messages });
     }
     if (action === 'read' && req.method === 'POST') {
       await env.DB.prepare('UPDATE contacts SET unread = 0 WHERE phone = ?').bind(phone).run();
@@ -275,15 +300,22 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
         return json({ error: 'Não consegui falar com o n8n' }, 502);
       }
       if (!r.ok) return json({ error: `n8n respondeu ${r.status}` }, 502);
-      // Atendente respondeu: assume a conversa e pausa o agente
-      if (c.mode === 'auto') {
-        await env.DB.prepare("UPDATE contacts SET mode = 'human' WHERE phone = ?").bind(phone).run();
-        await addMessage(env, phone, 'sys', 'Atendente assumiu a conversa', null, now);
-      }
-      await addMessage(env, phone, 'me', text, null, now + 1);
-      await onMessage(env, phone, false, now + 1);
-      await env.DB.prepare("UPDATE contacts SET last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now + 1, phone).run();
+      const d = (await r.json().catch(() => ({}))) as Record<string, any>;
+      await afterSend(env, phone, c.mode, text, d.messageid ? String(d.messageid) : null, now);
       return json({ ok: true });
+    }
+    if (action === 'send-media' && req.method === 'POST') {
+      const b = await readBody(req);
+      const c = await env.DB.prepare('SELECT mode FROM contacts WHERE phone = ?').bind(phone).first<{ mode: string }>();
+      if (!c) return json({ error: 'contato não encontrado' }, 404);
+      const caption = String(b.caption ?? '').trim().slice(0, 1000);
+      try {
+        const s = await sendFile(env, url.origin, phone, String(b.file_id ?? ''), caption, b.voice === true);
+        await afterSend(env, phone, c.mode, caption || `[${LABEL[s.type]}]`, s.extId, Date.now(), { type: s.type, name: s.name, fileId: s.fileId });
+        return json({ ok: true });
+      } catch (e) {
+        return json({ error: (e as Error).message }, 422);
+      }
     }
   }
 
@@ -371,6 +403,8 @@ export default {
         if (!isN8n(req, env)) return json({ error: 'unauthorized' }, 401);
         return await handleN8n(req, env, url);
       }
+      // endereço público (com código secreto) de onde o Orkesio baixa o arquivo enviado
+      if (url.pathname.startsWith('/api/file/') && req.method === 'GET') return await servePublicFile(env, url.pathname.slice('/api/file/'.length));
       if (!isApp(req, env)) return json({ error: 'unauthorized' }, 401);
       return await handleApp(req, env, url);
     } catch (e) {
