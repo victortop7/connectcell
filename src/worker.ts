@@ -1,3 +1,4 @@
+import { handleCrm, listStages, stageExists } from './crm';
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -122,6 +123,9 @@ async function listConversations(env: Env) {
   return {
     contacts: contacts.results.map((c: any) => ({ ...c, last: lastBy.get(c.phone) || null })),
     week: days,
+    stages: await listStages(env),
+    tasks_due: (await env.DB.prepare('SELECT COUNT(*) AS n FROM tasks WHERE done = 0 AND date <= ?').bind(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())).first<{ n: number }>())?.n ?? 0,
+    next_tasks: (await env.DB.prepare('SELECT phone, MIN(date) AS date FROM tasks WHERE done = 0 GROUP BY phone').all()).results,
     settings: {
       default_mode: await getSetting(env, 'default_mode', 'off'),
       promo: (await getSetting(env, 'promo', '1')) === '1',
@@ -143,9 +147,10 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     if (!phone || !text) return json({ error: 'phone e text são obrigatórios' }, 400);
     await ensureContact(env, phone, String(b.name ?? '').slice(0, 120), now);
     const added = await addMessage(env, phone, from, text, b.ext_id ? String(b.ext_id) : null, now);
+    if (b.origin === 'anuncio') await env.DB.prepare("UPDATE contacts SET origin = 'anuncio' WHERE phone = ? AND origin = ''").bind(phone).run();
     if (added) {
       if (from === 'c') {
-        await env.DB.prepare("UPDATE contacts SET unread = unread + 1, last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now, phone).run();
+        await env.DB.prepare("UPDATE contacts SET status = 'aberto', unread = unread + 1, last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now, phone).run();
       } else {
         await env.DB.prepare('UPDATE contacts SET last_at = ? WHERE phone = ?').bind(now, phone).run();
       }
@@ -165,7 +170,7 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     if (b.brand) await env.DB.prepare('UPDATE contacts SET brand = ? WHERE phone = ?').bind(String(b.brand).slice(0, 40), phone).run();
     if (b.item) await env.DB.prepare('UPDATE contacts SET item = ? WHERE phone = ?').bind(String(b.item).slice(0, 120), phone).run();
     if (STAGES.includes(b.stage)) {
-      await env.DB.prepare('UPDATE contacts SET stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, b.stage, now, phone).run();
+      await env.DB.prepare('UPDATE contacts SET stage_since = CASE WHEN stage != ? THEN ? ELSE stage_since END, stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, now, b.stage, b.stage, now, phone).run();
     }
     return json({ ok: true });
   }
@@ -204,6 +209,8 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
 }
 
 async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
+  const crm = await handleCrm(req, env, url);
+  if (crm) return crm;
   const now = Date.now();
   const p = url.pathname;
   if (p === '/api/conversations' && req.method === 'GET') return json(await listConversations(env));
@@ -213,7 +220,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     const phone = m[1];
     const action = m[2];
     if (!action && req.method === 'DELETE') {
-      await env.DB.batch([env.DB.prepare('DELETE FROM messages WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM contacts WHERE phone = ?').bind(phone)]);
+      await env.DB.batch([env.DB.prepare('DELETE FROM messages WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM contacts WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM tasks WHERE phone = ?').bind(phone)]);
       return json({ ok: true });
     }
     if (!action && req.method === 'GET') {
@@ -239,8 +246,8 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     }
     if (action === 'stage' && req.method === 'POST') {
       const b = await readBody(req);
-      if (!STAGES.includes(b.stage)) return json({ error: 'etapa inválida' }, 400);
-      await env.DB.prepare('UPDATE contacts SET stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, b.stage, now, phone).run();
+      if (!(await stageExists(env, b.stage))) return json({ error: 'etapa inválida' }, 400);
+      await env.DB.prepare('UPDATE contacts SET stage_since = CASE WHEN stage != ? THEN ? ELSE stage_since END, stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, now, b.stage, b.stage, now, phone).run();
       return json({ ok: true });
     }
     if (action === 'send' && req.method === 'POST') {

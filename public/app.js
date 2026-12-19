@@ -30,15 +30,7 @@ const ICON = {
 /* ============ Constantes ============ */
 const STORE = 'MD Imports';
 const BRANDS = ['iPhone', 'Xiaomi', 'Poco', 'Realme', 'Infinix', 'Black Shark'];
-const STAGES = [
-  { id: 'novo', label: 'Novo' },
-  { id: 'atendimento', label: 'Em atendimento' },
-  { id: 'orcamento', label: 'Orçamento' },
-  { id: 'reservado', label: 'Reservado (sinal)' },
-  { id: 'fechado', label: 'Vendido' },
-];
 const MODES = { auto: 'Automático', human: 'Humano', off: 'Desligado' };
-const QUICK = ['Olá! Como posso ajudar?', 'Qual modelo você procura?', 'Temos pronta entrega, quer ver?', 'Aceitamos seu aparelho na troca', 'Funcionamos das 9h às 19h', 'Vou separar para você'];
 
 /* ============ Estado e API ============ */
 const PW_KEY = 'connectcell.pw';
@@ -46,8 +38,8 @@ const PREF_KEY = 'connectcell.prefs';
 const auth = { ok: !!localStorage.getItem(PW_KEY) };
 let prefs = { notify: true };
 try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY))); } catch { /* padrão */ }
-const state = { contacts: [], week: [0, 0, 0, 0, 0, 0, 0], settings: { default_mode: 'off', promo: true, hours: '' }, loaded: false };
-const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, prodQuery: '', prodCat: 'todos', products: [], parsed: [], sig: '', busy: false };
+const state = { contacts: [], stages: [], tasksDue: 0, nextTasks: {}, week: [0, 0, 0, 0, 0, 0, 0], settings: { default_mode: 'off', promo: true, hours: '' }, loaded: false };
+const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, chatStage: '', prodQuery: '', prodCat: 'todos', products: [], parsed: [], sig: '', busy: false };
 
 async function api(path, opts = {}) {
   const r = await fetch('/api' + path, {
@@ -70,7 +62,7 @@ function adapt(r, old) {
   const phoneFmt = fmtPhone(r.phone);
   return {
     id: r.phone, raw: r.phone, phone: phoneFmt, name: r.name || phoneFmt, brand: r.brand || '', item: r.item || '',
-    stage: r.stage, mode: r.mode, unread: r.unread, created_at: r.created_at, last_at: r.last_at,
+    stage: r.stage, mode: r.mode, rawName: r.name || '', status: r.status || 'aberto', priority: r.priority || 'normal', value: r.value || 0, tags: r.tags || '', notes: r.notes || '', origin: r.origin || '', unread: r.unread, created_at: r.created_at, last_at: r.last_at,
     lastMsg: r.last ? { from: r.last.sender, text: r.last.body, t: r.last.created_at } : null,
     msgs: old ? old.msgs : [], lastId: old ? old.lastId : 0, loaded: old ? old.loaded : false,
   };
@@ -96,8 +88,11 @@ async function loadList() {
   state.contacts = next;
   state.week = d.week;
   state.settings = d.settings;
+  state.stages = d.stages;
+  state.tasksDue = d.tasks_due;
+  state.nextTasks = Object.fromEntries(d.next_tasks.map((t) => [t.phone, t.date]));
   state.loaded = true;
-  const sig = JSON.stringify([next.map((c) => [c.id, c.unread, c.mode, c.stage, c.last_at, c.name, c.brand, c.item]), d.week, d.settings]);
+  const sig = JSON.stringify([next.map((c) => [c.id, c.unread, c.mode, c.stage, c.last_at, c.name, c.brand, c.item, c.status, c.priority, c.value, c.origin, c.tags]), d.week, d.settings, d.stages, d.tasks_due, d.next_tasks]);
   if (sig !== ui.sig) { ui.sig = sig; refresh(); }
 }
 
@@ -184,13 +179,13 @@ $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') clos
 
 /* ============ Telas ============ */
 const modeTag = (m) => `<span class="tag ${m}">${MODES[m]}</span>`;
-const stageLabel = (id) => STAGES.find((s) => s.id === id).label;
+const stageLabel = (id) => esc(stageInfo(id).name);
 
 function tabbar(active) {
   const u = totalUnread();
-  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Conversas', ICON.chat], ['clientes', 'Clientes', ICON.users], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
+  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Atendimento', ICON.chat], ['clientes', 'Clientes', ICON.users], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
   $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div><b>Connect</b><small>${esc(STORE)}</small></div></div>` + items.map(([id, label, icon]) =>
-    `<a class="tab ${active === id ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>WhatsApp via Orkesio</div>`;
+    `<a class="tab ${active === id || (id === 'conversas' && AT_PAGES.includes(active)) ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>WhatsApp via Orkesio</div>`;
 }
 
 function viewPainel() {
@@ -228,8 +223,8 @@ function viewPainel() {
       </div>
     </div>
     <div class="section">
-      <div class="section-title"><h2>Funil</h2><a href="#/clientes">Ver clientes</a></div>
-      <div class="funnel">${STAGES.map((s) => `<i style="flex:${Math.max(cs.filter((c) => c.stage === s.id).length, 0.25) / funnelTotal}"></i>`).join('')}</div>
+      <div class="section-title"><h2>Funil</h2><a href="#/funil">Ver funil</a></div>
+      <div class="funnel">${stagesList().map((s) => `<i title="${esc(s.name)}" style="flex:${Math.max(cs.filter((c) => c.stage === s.key).length, 0.25)};background:${s.color}"></i>`).join('')}</div>
     </div>
     <div class="section">
       <div class="section-title"><h2>Precisam de atenção</h2><a href="#/conversas">Abrir conversas</a></div>
@@ -253,16 +248,20 @@ function rowChat(c) {
 function viewConversas() {
   const q = ui.chatQuery.toLowerCase();
   const f = ui.chatFilter;
-  const list = state.contacts
-    .filter((c) => (f === 'todas' ? true : f === 'naolidas' ? c.unread > 0 : f === 'auto' ? c.mode === 'auto' : c.mode === 'human'))
+  const open = state.contacts.filter((c) => (f === 'resolvidas' ? c.status === 'resolvido' : c.status !== 'resolvido'));
+  const list = open
+    .filter((c) => !ui.chatStage || c.stage === ui.chatStage)
+    .filter((c) => (f === 'todas' || f === 'resolvidas' ? true : f === 'naolidas' ? c.unread > 0 : f === 'auto' ? c.mode === 'auto' : c.mode === 'human'))
     .filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q) || c.item.toLowerCase().includes(q))
     .sort((a, b) => b.last_at - a.last_at);
-  const count = (fn) => state.contacts.filter(fn).length;
-  const chips = [['todas', 'Todas', state.contacts.length], ['naolidas', 'Não lidas', count((c) => c.unread > 0)], ['auto', 'Automático', count((c) => c.mode === 'auto')], ['human', 'Humano', count((c) => c.mode === 'human')]];
+  const count = (fn) => state.contacts.filter((c) => c.status !== 'resolvido' && fn(c)).length;
+  const chips = [['todas', 'Todas', count(() => true)], ['naolidas', 'Não lidas', count((c) => c.unread > 0)], ['auto', 'Automático', count((c) => c.mode === 'auto')], ['human', 'Humano', count((c) => c.mode === 'human')], ['resolvidas', 'Resolvidas', state.contacts.filter((c) => c.status === 'resolvido').length]];
   $('#view').innerHTML = `
+    ${atTabs('conversas')}
     <div class="top"><h1>Conversas</h1><p class="sub">Atendimento ao vivo</p></div>
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Buscar nome, telefone ou aparelho" value="${esc(ui.chatQuery)}" autocomplete="off" /></label>
     <div class="chips">${chips.map(([id, l, n]) => `<button class="chip ${f === id ? 'on' : ''}" data-chatf="${id}">${l}<span class="c">${n}</span></button>`).join('')}</div>
+    <div class="filters"><select class="inp" id="cstage">${opt('', 'Todas as etapas', ui.chatStage)}${stagesList().map((s) => opt(s.key, s.name, ui.chatStage)).join('')}</select></div>
     <div class="list">${list.length ? list.map(rowChat).join('') : (state.contacts.length ? '<div class="empty">Nenhuma conversa encontrada.</div>' : '<div class="empty">Nenhuma conversa ainda.<br>Mande uma mensagem para o WhatsApp da loja e ela aparece aqui.</div>')}</div>`;
 }
 
@@ -287,16 +286,20 @@ function viewChat(id) {
       <button class="icon-btn" data-back aria-label="Voltar">${ICON.back}</button>
       <div class="avatar sm">${esc(initials(c.name))}</div>
       <div class="who"><b>${esc(c.name)}</b><small id="status">${esc(c.phone)}${c.item ? ' · ' + esc(c.item) : ''}</small></div>
-      <button class="icon-btn" data-client="${c.id}" aria-label="Detalhes do cliente">${ICON.more}</button>
+      <button class="head-btn" data-task-new="${c.id}">Tarefa</button>
+      <button class="head-btn" data-resolve="${c.id}">${c.status === 'resolvido' ? 'Reabrir' : 'Resolver'}</button>
+      <button class="icon-btn" data-client="${c.id}" aria-label="Dados do lead">${ICON.more}</button>
     </header>
     <div class="modebar" id="modebar">${Object.entries(MODES).map(([k, l]) => `<button data-mode="${k}" class="${c.mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="msgs" id="msgs"></div>
-    <div class="quick">${QUICK.map((q) => `<button data-quick="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <div class="picker" id="picker" hidden></div>
     <form class="composer" id="composer">
+      <button class="bolt" type="button" data-bolt aria-label="Respostas rápidas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" width="20" height="20"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></button>
       <textarea id="input" rows="1" placeholder="Digite uma mensagem" enterkeyhint="send"></textarea>
       <button class="send" type="submit" id="sendbtn" aria-label="Enviar" disabled>${ICON.send}</button>
     </form>`;
   paintChat(c, true);
+  loadReplies().catch(() => {});
   loadMessages(c, true).catch(() => {});
 }
 
@@ -322,7 +325,7 @@ function viewClientes() {
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Buscar cliente" value="${esc(ui.cliQuery)}" autocomplete="off" /></label>
     <div class="chips">
       <button class="chip ${s === 'todos' ? 'on' : ''}" data-clis="todos">Todos<span class="c">${state.contacts.length}</span></button>
-      ${STAGES.map((st) => `<button class="chip ${s === st.id ? 'on' : ''}" data-clis="${st.id}">${st.label}<span class="c">${n(st.id)}</span></button>`).join('')}
+      ${stagesList().map((st) => `<button class="chip ${s === st.key ? 'on' : ''}" data-clis="${st.key}">${esc(st.name)}<span class="c">${n(st.key)}</span></button>`).join('')}
     </div>
     <div class="list">${list.length ? list.map((c) => `
       <button class="row" data-client="${c.id}">
@@ -331,19 +334,6 @@ function viewClientes() {
           <div class="l1"><span class="name">${esc(c.name)}</span><span class="tag stage s-${c.stage}">${stageLabel(c.stage)}</span></div>
           <div class="l2"><span class="preview">${esc(c.item || 'Aparelho não definido')}</span>${modeTag(c.mode)}</div>
         </div></button>`).join('') : '<div class="empty">Nenhum cliente neste filtro.</div>'}</div>`;
-}
-
-function clientSheet(id) {
-  const c = byId(id);
-  openSheet(`
-    <h3>${esc(c.name)}</h3>
-    <div class="meta-line"><span class="mono">${esc(c.phone)}</span>${c.item ? ' · ' + esc(c.item) : ''}</div>
-    <div class="lbl">Etapa do funil</div>
-    <div class="stages">${STAGES.map((s) => `<button data-stage="${s.id}" data-cid="${c.id}" class="${c.stage === s.id ? 'on' : ''}">${s.label}${c.stage === s.id ? '<span class="mono" style="font-size:11px;color:var(--accent)">atual</span>' : ''}</button>`).join('')}</div>
-    <div class="actions">
-      <button class="btn" data-sheet-close>Fechar</button>
-      <button class="btn primary" data-open="${c.id}">Abrir conversa</button>
-    </div>`);
 }
 
 function viewGestao() {
@@ -549,7 +539,7 @@ function route() {
   $('#detail').hidden = !split;
   if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
   $('#tabbar').classList.remove('off');
-  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, precos: viewPrecos, gestao: viewGestao }[page];
+  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
   if (!fn) { location.hash = '#/painel'; return; }
   if (split) { if (id && byId(id)) viewChat(id); else emptyDetail(); }
   tabbar(page);
@@ -568,7 +558,8 @@ function refresh() {
   const top = $('#view').scrollTop;
   tabbar(page);
   if (searching) return updateListOnly(page);
-  if (page === 'precos') return;
+  if (page === 'precos' || page === 'tarefas' || page === 'respostas' || page === 'relatorio') return;
+  if (page === 'funil') return paintFunil();
   ({ painel: viewPainel, conversas: viewConversas, clientes: viewClientes, gestao: viewGestao }[page] || (() => {}))();
   $('#view').scrollTop = top;
 }
