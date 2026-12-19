@@ -1,4 +1,5 @@
 import { handleCrm, listStages, stageExists } from './crm';
+import { setStage, onMessage, advanceFunnels, reactivationQueue } from './funis';
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -149,6 +150,7 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     const added = await addMessage(env, phone, from, text, b.ext_id ? String(b.ext_id) : null, now);
     if (b.origin === 'anuncio') await env.DB.prepare("UPDATE contacts SET origin = 'anuncio' WHERE phone = ? AND origin = ''").bind(phone).run();
     if (added) {
+      if (from !== 'sys') await onMessage(env, phone, from === 'c', now);
       if (from === 'c') {
         await env.DB.prepare("UPDATE contacts SET status = 'aberto', unread = unread + 1, last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now, phone).run();
       } else {
@@ -170,7 +172,7 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     if (b.brand) await env.DB.prepare('UPDATE contacts SET brand = ? WHERE phone = ?').bind(String(b.brand).slice(0, 40), phone).run();
     if (b.item) await env.DB.prepare('UPDATE contacts SET item = ? WHERE phone = ?').bind(String(b.item).slice(0, 120), phone).run();
     if (STAGES.includes(b.stage)) {
-      await env.DB.prepare('UPDATE contacts SET stage_since = CASE WHEN stage != ? THEN ? ELSE stage_since END, stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, now, b.stage, b.stage, now, phone).run();
+      await setStage(env, phone, b.stage, now);
     }
     return json({ ok: true });
   }
@@ -185,6 +187,7 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
   // GET /api/n8n/followups -> quem está há mais de 1h sem responder o orçamento (marca como enviado)
   if (url.pathname === '/api/n8n/followups' && req.method === 'GET') {
     const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Fortaleza' }).format(new Date())) % 24;
+    await advanceFunnels(env, now);
     if (hour < 8 || hour >= 21) return json({ items: [] });
     const r = await env.DB.prepare(
       `SELECT phone, name, item FROM contacts c
@@ -201,8 +204,12 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
       const it = c.item ? ' do ' + c.item : '';
       const variants = [`Oi${nm}! Conseguiu ver o orçamento${it}? Qualquer dúvida estou por aqui 😊`, `Opa${nm}, tudo bem? Passando pra saber se ficou alguma dúvida sobre o orçamento${it}.`, `Oi${nm}! Posso te ajudar com mais alguma informação sobre o aparelho${it ? it : ''}? 😊`];
       const text = variants[Math.floor(Math.random() * variants.length)];
+      // o primeiro follow-up coloca o lead no funil Flow up
+      await setStage(env, c.phone, 'fu1', now);
+      await env.DB.prepare('UPDATE contacts SET fu_sent_at = ? WHERE phone = ?').bind(now, c.phone).run();
       items.push({ phone: c.phone, text });
     }
+    items.push(...(await reactivationQueue(env, now, 5 - items.length)));
     return json({ items });
   }
   return json({ error: 'not found' }, 404);
@@ -247,7 +254,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     if (action === 'stage' && req.method === 'POST') {
       const b = await readBody(req);
       if (!(await stageExists(env, b.stage))) return json({ error: 'etapa inválida' }, 400);
-      await env.DB.prepare('UPDATE contacts SET stage_since = CASE WHEN stage != ? THEN ? ELSE stage_since END, stage = ?, quote_at = CASE WHEN ? = \'orcamento\' AND stage != \'orcamento\' THEN ? ELSE quote_at END WHERE phone = ?').bind(b.stage, now, b.stage, b.stage, now, phone).run();
+      await setStage(env, phone, b.stage, now);
       return json({ ok: true });
     }
     if (action === 'send' && req.method === 'POST') {
@@ -274,6 +281,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
         await addMessage(env, phone, 'sys', 'Atendente assumiu a conversa', null, now);
       }
       await addMessage(env, phone, 'me', text, null, now + 1);
+      await onMessage(env, phone, false, now + 1);
       await env.DB.prepare("UPDATE contacts SET last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now + 1, phone).run();
       return json({ ok: true });
     }

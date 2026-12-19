@@ -402,3 +402,26 @@ select.inp { color: var(--text); background: var(--bg); }
 }
 .app.split .subtabs { padding-left: 10px; padding-right: 10px; gap: 1px; }
 .app.split .subtabs a { padding: 8px 7px; font-size: 12.5px; }
+
+/* Funis e rolagem do quadro */
+.segment { display: flex; margin: 4px 16px 6px; border: 1px solid var(--border-2); border-radius: 8px; overflow: hidden; flex: none; }
+.segment button { flex: 1; padding: 9px 6px; font-size: 13px; font-weight: 600; color: var(--dim); }
+.segment button + button { border-left: 1px solid var(--border-2); }
+.segment button.on { background: var(--surface-2); color: var(--text); }
+.segment b { margin-left: 6px; font-size: 11px; color: var(--muted); }
+.help { margin: 4px 16px 10px; font-size: 12.5px; line-height: 1.45; color: var(--dim); }
+.clock { margin-top: 6px; font-size: 11px; color: var(--dim); }
+.clock.wait { color: var(--amber); }
+.re-msg { margin-top: 8px; }
+.board { cursor: grab; scroll-snap-type: none; }
+.board.panning { cursor: grabbing; user-select: none; }
+.board .col { display: flex; flex-direction: column; max-height: calc(100dvh - 190px); }
+.board .col-body { overflow-y: auto; min-height: 60px; }
+.board .lead { flex: none; }
+@media (min-width: 960px) {
+  .segment { margin-left: 24px; margin-right: 24px; max-width: 520px; }
+  .help { margin-left: 24px; margin-right: 24px; }
+  .board { min-height: 260px; height: calc(100dvh - 290px); align-items: stretch; }
+  .board .col { max-height: 100%; }
+}
+@media (min-width: 960px) { .view > #board { max-width: none; width: 100%; } }

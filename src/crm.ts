@@ -1,17 +1,18 @@
 // Funil, tarefas, respostas rápidas e relatório
+import { reactivationMessages, saveReactivation } from './funis';
 type Env = { DB: D1Database };
 const json = (d: unknown, s = 200) => Response.json(d, { status: s });
 const body = async (req: Request): Promise<Record<string, any>> => { try { return (await req.json()) as Record<string, any>; } catch { return {}; } };
 const str = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n);
 const color = (v: unknown) => (/^#[0-9a-fA-F]{6}$/.test(String(v)) ? String(v) : '#94a3b8');
-const FIXED = ['novo', 'atendimento', 'orcamento', 'reservado', 'fechado', 'perdido'];
+const FIXED = ['novo', 'atendimento', 'orcamento', 'reservado', 'fechado', 'perdido', 'fu1', 'fu24', 'fu48', 'fusem', 're24', 're48', 're72', 'resem'];
 export const ORIGINS = ['', 'anuncio', 'indicacao', 'organico', 'outro'];
 
 export async function stageExists(env: Env, key: unknown) {
   return !!(await env.DB.prepare('SELECT 1 AS x FROM stages WHERE key = ?').bind(String(key)).first());
 }
 export async function listStages(env: Env) {
-  return (await env.DB.prepare('SELECT key, name, color, pos FROM stages ORDER BY pos, name').all()).results;
+  return (await env.DB.prepare('SELECT key, name, color, pos, funnel, wait_hours, auto_send FROM stages ORDER BY pos, name').all()).results;
 }
 
 export async function handleCrm(req: Request, env: Env, url: URL): Promise<Response | null> {
@@ -43,7 +44,7 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     const b = await body(req);
     const name = str(b.name, 40);
     if (!name) return json({ error: 'Informe o nome da etapa' }, 400);
-    await env.DB.prepare('INSERT INTO stages (key, name, color, pos) VALUES (?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM stages WHERE pos < 90))').bind('e' + now.toString(36), name, color(b.color)).run();
+    await env.DB.prepare('INSERT INTO stages (key, name, color, pos) VALUES (?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM stages WHERE pos < 90 AND funnel = \'vendas\'))').bind('e' + now.toString(36), name, color(b.color)).run();
     return json({ ok: true });
   }
   m = p.match(/^\/api\/stages\/([a-z0-9]+)$/);
@@ -52,6 +53,8 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     const name = str(b.name, 40);
     if (!name) return json({ error: 'Informe o nome da etapa' }, 400);
     await env.DB.prepare('UPDATE stages SET name = ?, color = ? WHERE key = ?').bind(name, color(b.color), m[1]).run();
+    const hours = Math.round(Number(b.wait_hours));
+    if (hours >= 1 && hours <= 720) await env.DB.prepare('UPDATE stages SET wait_hours = ? WHERE key = ? AND wait_hours IS NOT NULL').bind(hours, m[1]).run();
     return json({ ok: true });
   }
   if (m && method === 'DELETE') {
@@ -60,6 +63,12 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
       env.DB.prepare("UPDATE contacts SET stage = 'atendimento', stage_since = ? WHERE stage = ?").bind(now, m[1]),
       env.DB.prepare('DELETE FROM stages WHERE key = ?').bind(m[1]),
     ]);
+    return json({ ok: true });
+  }
+
+  if (p === '/api/reactivation' && method === 'GET') return json({ messages: await reactivationMessages(env) });
+  if (p === '/api/reactivation' && method === 'PUT') {
+    await saveReactivation(env, (await body(req)).messages);
     return json({ ok: true });
   }
 
@@ -114,7 +123,7 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     const origin = url.searchParams.get('origin');
     const filt = origin === null ? '' : ' AND origin = ?';
     const args = origin === null ? [] : [origin];
-    const leads = (await env.DB.prepare(`SELECT phone, name, item, stage, mode, origin, value, created_at, stage_since, quote_at FROM contacts WHERE created_at BETWEEN ? AND ?${filt} ORDER BY created_at DESC LIMIT 2000`).bind(from, to, ...args).all()).results;
+    const leads = (await env.DB.prepare(`SELECT phone, name, item, stage, prev_stage, mode, origin, value, created_at, stage_since, quote_at FROM contacts WHERE created_at BETWEEN ? AND ?${filt} ORDER BY created_at DESC LIMIT 2000`).bind(from, to, ...args).all()).results;
     const won = await env.DB.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(value), 0) AS total FROM contacts WHERE stage = 'fechado' AND COALESCE(stage_since, created_at) BETWEEN ? AND ?${filt}`).bind(from, to, ...args).first<{ n: number; total: number }>();
     const msgs = (await env.DB.prepare('SELECT sender, COUNT(*) AS n FROM messages WHERE created_at BETWEEN ? AND ? GROUP BY sender').bind(from, to).all()).results;
     const resp = await env.DB.prepare(

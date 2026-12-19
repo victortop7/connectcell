@@ -6,11 +6,17 @@ const ORIGINS = { '': ['Sem origem', '#5b6a68'], anuncio: ['Anúncio', '#ef5350'
 const PRIOS = { baixa: 'Baixa', normal: 'Normal', alta: 'Alta' };
 const AT_TABS = [['conversas', 'Conversas'], ['funil', 'Funil'], ['tarefas', 'Tarefas'], ['respostas', 'Respostas'], ['relatorio', 'Relatório']];
 const AT_PAGES = AT_TABS.map((t) => t[0]);
-const crm = { view: localStorage.getItem('connectcell.funil') || 'quadro', set: 'andamento', q: '', origin: 'todas', tasks: [], replies: [], month: null, day: null, period: '7', rorigin: 'todas', report: null, drag: null };
+const FUNNELS = [['vendas', 'Vendas'], ['followup', 'Flow up'], ['reativacao', 'Reativação']];
+const FUNNEL_HELP = {
+  followup: 'O lead entra no Flow up 1h quando o follow-up automático sai. Em cada etapa o tempo só conta depois que a mensagem é enviada; sem resposta, passa sozinho para a próxima. Se responder, volta para o funil de vendas.',
+  reativacao: 'Traga para cá os clientes que sumiram. A mensagem da Reativação 24h sai sozinha, em rodízio, das 8h às 21h; nas outras etapas é a equipe que manda. Se responder, volta para Em atendimento.',
+};
+const crm = { funnel: localStorage.getItem('connectcell.funnel') || 'vendas', view: localStorage.getItem('connectcell.funil') || 'quadro', set: 'andamento', q: '', origin: 'todas', tasks: [], replies: [], month: null, day: null, period: '7', rorigin: 'todas', report: null, drag: null };
 
 const spDate = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date(t));
 const brDate = (s) => s.split('-').reverse().slice(0, 2).join('/');
 const stagesList = () => state.stages || [];
+const stageName = (s) => (s.funnel === 'followup' && s.key === 'fusem' ? 'Flow up: sem resposta' : s.funnel === 'reativacao' && s.key === 'resem' ? 'Reativação: sem resposta' : s.name);
 const stageInfo = (k) => stagesList().find((s) => s.key === k) || { key: k, name: k, color: '#94a3b8' };
 const originTag = (o) => `<span class="otag" style="--c:${(ORIGINS[o] || ORIGINS[''])[1]}">${(ORIGINS[o] || ORIGINS[''])[0]}</span>`;
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label)}</option>`;
@@ -31,11 +37,13 @@ function leadsOfSet() {
   return state.contacts.filter((c) => {
     if (crm.origin !== 'todas' && c.origin !== crm.origin) return false;
     if (q && !(c.name + ' ' + c.phone + ' ' + c.raw + ' ' + c.item + ' ' + c.tags).toLowerCase().includes(q)) return false;
+    const funnel = stageInfo(c.stage).funnel || 'vendas';
+    if (crm.funnel !== 'vendas') return c.status !== 'resolvido' && funnel === crm.funnel;
     if (crm.set === 'resolvidos') return c.status === 'resolvido';
     if (c.status === 'resolvido') return false;
     if (crm.set === 'ganhas') return c.stage === 'fechado';
     if (crm.set === 'perdidos') return c.stage === 'perdido';
-    return c.stage !== 'fechado' && c.stage !== 'perdido';
+    return funnel === 'vendas' && c.stage !== 'fechado' && c.stage !== 'perdido';
   });
 }
 
@@ -45,20 +53,31 @@ function leadCard(c) {
     <div class="lead-top"><b>${esc(c.name)}</b>${c.unread ? `<span class="badge-n">${c.unread}</span>` : ''}</div>
     <div class="lead-item">${esc(c.item || 'Aparelho não definido')}</div>
     <div class="lead-tags">${originTag(c.origin)}${c.priority === 'alta' ? '<span class="otag" style="--c:#ef5350">Prioridade alta</span>' : ''}${next ? `<span class="otag" style="--c:${next <= spDate() ? '#f0b429' : '#8a9a98'}">Tarefa ${brDate(next)}</span>` : ''}</div>
+    ${clockLine(c)}
     <div class="lead-foot"><span class="mono">${c.value ? money(c.value) : ''}</span><span class="mono">${fmtList(c.last_at)}</span></div>
   </article>`;
+}
+
+function clockLine(c) {
+  const s = stageInfo(c.stage);
+  if (!s.funnel || s.funnel === 'vendas' || s.wait_hours == null) return '';
+  if (c.fuAuto) return '<div class="clock">Envio automático na fila</div>';
+  if (!c.fuSent) return '<div class="clock wait">Falta enviar a mensagem</div>';
+  const left = Math.max(0, Math.ceil((c.fuSent + s.wait_hours * 3600000 - Date.now()) / 3600000));
+  return `<div class="clock">Enviada ${fmtList(c.fuSent)} · próxima etapa em ${left}h</div>`;
 }
 
 function viewFunil() {
   const sets = [['andamento', 'Em andamento'], ['ganhas', 'Vendas ganhas'], ['perdidos', 'Leads perdidos'], ['resolvidos', 'Resolvidos']];
   $('#view').innerHTML = `${atTabs('funil')}
     <div class="top"><h1>Funil de atendimento</h1></div>
-    <div class="chips">${sets.map(([k, l]) => `<button class="chip ${crm.set === k ? 'on' : ''}" data-fset="${k}">${l}</button>`).join('')}</div>
+    <div class="segment">${FUNNELS.map(([k, l]) => `<button class="${crm.funnel === k ? 'on' : ''}" data-funnel="${k}">${l}<b class="mono">${state.contacts.filter((c) => c.status !== 'resolvido' && (stageInfo(c.stage).funnel || 'vendas') === k && c.stage !== 'fechado' && c.stage !== 'perdido').length}</b></button>`).join('')}</div>
+    ${crm.funnel === 'vendas' ? `<div class="chips">${sets.map(([k, l]) => `<button class="chip ${crm.set === k ? 'on' : ''}" data-fset="${k}">${l}</button>`).join('')}</div>` : `<p class="help">${FUNNEL_HELP[crm.funnel]}</p>`}
     <div class="filters">
       <input class="inp" id="fq" type="search" placeholder="Buscar por nome ou telefone" value="${esc(crm.q)}" autocomplete="off">
       <select class="inp" id="forigin">${opt('todas', 'Todas as origens', crm.origin)}${Object.entries(ORIGINS).map(([k, v]) => opt(k, v[0], crm.origin)).join('')}</select>
       <button class="btn" data-fview>${crm.view === 'quadro' ? 'Ver em lista' : 'Ver em quadro'}</button>
-      <button class="btn" data-stagenew>Nova etapa</button>
+      ${crm.funnel === 'vendas' ? '<button class="btn" data-stagenew>Nova etapa</button>' : ''}${crm.funnel === 'reativacao' ? '<button class="btn" data-remsgs>Mensagens automáticas</button>' : ''}
     </div>
     <div id="board"></div>`;
   paintFunil();
@@ -68,7 +87,7 @@ function paintFunil() {
   const box = $('#board');
   if (!box || crm.drag) return;
   const leads = leadsOfSet().sort((a, b) => b.last_at - a.last_at);
-  if (crm.view === 'lista' || crm.set !== 'andamento') {
+  if (crm.view === 'lista' || (crm.funnel === 'vendas' && crm.set !== 'andamento')) {
     box.className = 'lead-list';
     box.innerHTML = leads.length ? leads.map((c) => `<button class="row" data-client="${c.id}"><div class="avatar">${esc(initials(c.name))}</div><div class="body">
       <div class="l1"><span class="name">${esc(c.name)}</span><span class="otag" style="--c:${stageInfo(c.stage).color}">${esc(stageInfo(c.stage).name)}</span></div>
@@ -78,7 +97,8 @@ function paintFunil() {
   const scroll = box.scrollLeft;
   const isEnd = (s) => s.key === 'fechado' || s.key === 'perdido';
   box.className = 'board';
-  box.innerHTML = stagesList().filter((s) => !isEnd(s)).concat(stagesList().filter(isEnd)).map((s) => {
+  const cols = stagesList().filter((s) => (s.funnel || 'vendas') === crm.funnel);
+  box.innerHTML = cols.filter((s) => !isEnd(s)).concat(cols.filter(isEnd)).map((s) => {
     const end = isEnd(s);
     const items = end ? [] : leads.filter((c) => c.stage === s.key);
     const total = items.reduce((t, c) => t + c.value, 0);
@@ -93,16 +113,17 @@ function paintFunil() {
 
 function stageSheet(key) {
   const s = key ? stageInfo(key) : { name: '', color: '#4c9ffe' };
-  const fixed = ['novo', 'atendimento', 'orcamento', 'reservado', 'fechado', 'perdido'].includes(key);
+  const fixed = ['novo', 'atendimento', 'orcamento', 'reservado', 'fechado', 'perdido'].includes(key) || (s.funnel && s.funnel !== 'vendas');
   openSheet(`<h3>${key ? 'Editar etapa' : 'Nova etapa'}</h3>
     <label class="lbl">Nome</label><input class="inp" id="st-name" value="${esc(s.name)}" placeholder="Ex.: Aguardando endereço">
     <label class="lbl">Cor</label><input class="inp color" id="st-color" type="color" value="${s.color}">
+    ${s.wait_hours != null ? `<label class="lbl">Horas de espera antes de passar para a próxima</label><input class="inp mono" id="st-wait" type="number" min="1" max="720" value="${s.wait_hours}">` : ''}
     <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-stagesave="${key}">Salvar</button></div>
     ${key && !fixed ? `<button class="btn danger block" style="margin-top:8px" data-stagedel="${key}">Excluir etapa</button>` : ''}`);
 }
 async function stageSave(key) {
   try {
-    await api(key ? '/stages/' + key : '/stages', { method: key ? 'PUT' : 'POST', body: { name: $('#st-name').value, color: $('#st-color').value } });
+    await api(key ? '/stages/' + key : '/stages', { method: key ? 'PUT' : 'POST', body: { name: $('#st-name').value, color: $('#st-color').value, wait_hours: $('#st-wait') ? $('#st-wait').value : undefined } });
     closeSheet(); await reloadAll(); viewFunil();
   } catch (e) { flash('Erro', e.message); }
 }
@@ -111,13 +132,30 @@ async function stageDel(key) {
   try { await api('/stages/' + key, { method: 'DELETE' }); closeSheet(); await reloadAll(); viewFunil(); } catch (e) { flash('Erro', e.message); }
 }
 
+async function reactivationSheet() {
+  try {
+    const { messages } = await api('/reactivation');
+    openSheet(`<h3>Mensagens automáticas da Reativação</h3>
+      <p class="meta-line">Saem em rodízio: cada lead recebe a próxima da lista. Use {nome} e {saudacao}. Quanto mais variações, menor o risco de bloqueio. Caixa vazia é apagada.</p>
+      <div id="re-list">${messages.map((m) => `<textarea class="inp re-msg" rows="3">${esc(m)}</textarea>`).join('')}</div>
+      <button class="btn block" data-reinsert style="margin-top:8px">Adicionar variação</button>
+      <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-resave>Salvar</button></div>`);
+  } catch (e) { flash('Erro', e.message); }
+}
+async function reactivationSave() {
+  try {
+    await api('/reactivation', { method: 'PUT', body: { messages: [...document.querySelectorAll('.re-msg')].map((t) => t.value) } });
+    closeSheet();
+  } catch (e) { flash('Erro', e.message); }
+}
+
 /* ---------- Dados do lead ---------- */
 function clientSheet(id) {
   const c = byId(id);
   openSheet(`
     <h3>${esc(c.name)}</h3>
     <div class="meta-line"><span class="mono">${esc(c.phone)}</span> · ${MODES[c.mode]}</div>
-    <label class="lbl">Etapa do funil</label><select class="inp" id="l-stage">${stagesList().map((s) => opt(s.key, s.name, c.stage)).join('')}</select>
+    <label class="lbl">Etapa do funil</label><select class="inp" id="l-stage">${stagesList().map((s) => opt(s.key, stageName(s), c.stage)).join('')}</select>
     <div class="two"><div><label class="lbl">Nome</label><input class="inp" id="l-name" value="${esc(c.rawName)}" placeholder="Como o cliente se chama"></div><div><label class="lbl">Aparelho</label><input class="inp" id="l-item" value="${esc(c.item)}"></div></div>
     <div class="two"><div><label class="lbl">Origem do lead</label><select class="inp" id="l-origin">${Object.entries(ORIGINS).map(([k, v]) => opt(k, v[0], c.origin)).join('')}</select></div><div><label class="lbl">Prioridade</label><select class="inp" id="l-prio">${Object.entries(PRIOS).map(([k, v]) => opt(k, v, c.priority)).join('')}</select></div></div>
     <div class="two"><div><label class="lbl">Valor da venda</label><input class="inp mono" id="l-value" inputmode="decimal" value="${c.value ? c.value.toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></div><div><label class="lbl">Etiquetas</label><input class="inp" id="l-tags" value="${esc(c.tags)}" placeholder="retorno, indicação"></div></div>
@@ -275,16 +313,19 @@ function paintRelatorio() {
   const r = crm.report, leads = r.leads, total = leads.length;
   const msg = (s) => (r.msgs.find((m) => m.sender === s) || { n: 0 }).n;
   const pct = (n, d) => (d ? Math.round((n / d) * 100) + '%' : '0%');
-  const flow = r.stages.filter((s) => s.key !== 'perdido');
-  const posOf = (k) => flow.findIndex((s) => s.key === k);
+  const flow = r.stages.filter((s) => s.funnel === 'vendas' && s.key !== 'perdido');
+  const idx = (k) => flow.findIndex((s) => s.key === k);
+  const posOf = (k) => idx(k);
+  leads.forEach((l) => { if (l.stage !== 'perdido' && idx(l.stage) < 0) l.shown = l.prev_stage || 'atendimento'; });
+  const at = (l) => l.shown || l.stage;
   // quem está numa etapa adiante conta como tendo passado pelas anteriores
-  const reached = flow.map((s, i) => leads.filter((l) => (l.stage === 'perdido' ? i <= posOf(l.quote_at ? 'orcamento' : 'atendimento') : posOf(l.stage) >= i)).length);
+  const reached = flow.map((s, i) => leads.filter((l) => (l.stage === 'perdido' ? i <= posOf(l.quote_at ? 'orcamento' : 'atendimento') : posOf(at(l)) >= i)).length);
   let worst = null;
   for (let i = 1; i < flow.length; i++) {
     const lost = reached[i - 1] - reached[i];
     if (lost > 0 && (!worst || lost > worst.lost)) worst = { lost, from: flow[i - 1].name, to: flow[i].name };
   }
-  const quoted = leads.filter((l) => l.quote_at || posOf(l.stage) >= posOf('orcamento')).length;
+  const quoted = leads.filter((l) => l.quote_at || posOf(at(l)) >= posOf('orcamento')).length;
   const kpi = (l, v, sub) => `<div class="kpi card"><small>${l}</small><b class="mono">${v}</b><span>${sub || ''}</span></div>`;
   const first = r.firstResponseMs == null ? '-' : r.firstResponseMs < 90000 ? Math.round(r.firstResponseMs / 1000) + ' s' : Math.round(r.firstResponseMs / 60000) + ' min';
   const [from, to] = periodRange(crm.period);
@@ -328,10 +369,14 @@ document.addEventListener('click', (e) => {
   const lead = e.target.closest('[data-lead]');
   if (lead) return clientSheet(lead.dataset.lead);
   if (!e.target.closest('#picker,[data-bolt]')) closePicker();
-  const t = e.target.closest('[data-fset],[data-fview],[data-stagenew],[data-stageedit],[data-stagesave],[data-stagedel],[data-leadsave],[data-leaddel],[data-task-new],[data-taskedit],[data-taskdone],[data-tasksave],[data-taskdel],[data-day],[data-month],[data-reply-edit],[data-replysave],[data-replydel],[data-insert],[data-bolt],[data-use],[data-period],[data-csv],[data-resolve]');
+  const t = e.target.closest('[data-funnel],[data-remsgs],[data-reinsert],[data-resave],[data-fset],[data-fview],[data-stagenew],[data-stageedit],[data-stagesave],[data-stagedel],[data-leadsave],[data-leaddel],[data-task-new],[data-taskedit],[data-taskdone],[data-tasksave],[data-taskdel],[data-day],[data-month],[data-reply-edit],[data-replysave],[data-replydel],[data-insert],[data-bolt],[data-use],[data-period],[data-csv],[data-resolve]');
   if (!t) return;
   const d = t.dataset;
-  if (d.fset) { crm.set = d.fset; viewFunil(); }
+  if (d.funnel) { crm.funnel = d.funnel; localStorage.setItem('connectcell.funnel', crm.funnel); viewFunil(); }
+  else if ('remsgs' in d) reactivationSheet();
+  else if ('reinsert' in d) $('#re-list').insertAdjacentHTML('beforeend', '<textarea class="inp re-msg" rows="3"></textarea>');
+  else if ('resave' in d) reactivationSave();
+  else if (d.fset) { crm.set = d.fset; viewFunil(); }
   else if ('fview' in d) { crm.view = crm.view === 'quadro' ? 'lista' : 'quadro'; localStorage.setItem('connectcell.funil', crm.view); viewFunil(); }
   else if ('stagenew' in d) stageSheet('');
   else if (d.stageedit) stageSheet(d.stageedit);
@@ -380,3 +425,22 @@ document.addEventListener('drop', (e) => {
   if (byId(id).stage !== col.dataset.col) moveLead(id, col.dataset.col); else col.classList.remove('over');
 });
 document.addEventListener('dragend', () => { crm.drag = null; });
+
+/* Clicar, segurar e puxar o quadro para o lado (PC). Arrastar um cartão perto da borda também rola. */
+let pan = null;
+document.addEventListener('mousedown', (e) => {
+  const board = e.target.closest && e.target.closest('.board');
+  if (!board || e.button !== 0 || e.target.closest('[data-lead],button,input,select,textarea,a')) return;
+  pan = { board, x: e.clientX, left: board.scrollLeft };
+  board.classList.add('panning');
+  e.preventDefault();
+});
+document.addEventListener('mousemove', (e) => { if (pan) pan.board.scrollLeft = pan.left - (e.clientX - pan.x); });
+document.addEventListener('mouseup', () => { if (pan) { pan.board.classList.remove('panning'); pan = null; } });
+document.addEventListener('dragover', (e) => {
+  const board = crm.drag && $('.board');
+  if (!board) return;
+  const r = board.getBoundingClientRect();
+  if (e.clientX > r.right - 90) board.scrollLeft += 18;
+  else if (e.clientX < r.left + 90) board.scrollLeft -= 18;
+});

@@ -62,7 +62,7 @@ function adapt(r, old) {
   const phoneFmt = fmtPhone(r.phone);
   return {
     id: r.phone, raw: r.phone, phone: phoneFmt, name: r.name || phoneFmt, brand: r.brand || '', item: r.item || '',
-    stage: r.stage, mode: r.mode, rawName: r.name || '', status: r.status || 'aberto', priority: r.priority || 'normal', value: r.value || 0, tags: r.tags || '', notes: r.notes || '', origin: r.origin || '', unread: r.unread, created_at: r.created_at, last_at: r.last_at,
+    stage: r.stage, prevStage: r.prev_stage || '', fuSent: r.fu_sent_at || null, fuAuto: r.fu_auto_at || null, mode: r.mode, rawName: r.name || '', status: r.status || 'aberto', priority: r.priority || 'normal', value: r.value || 0, tags: r.tags || '', notes: r.notes || '', origin: r.origin || '', unread: r.unread, created_at: r.created_at, last_at: r.last_at,
     lastMsg: r.last ? { from: r.last.sender, text: r.last.body, t: r.last.created_at } : null,
     msgs: old ? old.msgs : [], lastId: old ? old.lastId : 0, loaded: old ? old.loaded : false,
   };
@@ -92,7 +92,7 @@ async function loadList() {
   state.tasksDue = d.tasks_due;
   state.nextTasks = Object.fromEntries(d.next_tasks.map((t) => [t.phone, t.date]));
   state.loaded = true;
-  const sig = JSON.stringify([next.map((c) => [c.id, c.unread, c.mode, c.stage, c.last_at, c.name, c.brand, c.item, c.status, c.priority, c.value, c.origin, c.tags]), d.week, d.settings, d.stages, d.tasks_due, d.next_tasks]);
+  const sig = JSON.stringify([next.map((c) => [c.id, c.unread, c.mode, c.stage, c.last_at, c.name, c.brand, c.item, c.status, c.priority, c.value, c.origin, c.tags, c.fuSent, c.fuAuto]), d.week, d.settings, d.stages, d.tasks_due, d.next_tasks]);
   if (sig !== ui.sig) { ui.sig = sig; refresh(); }
 }
 
@@ -224,7 +224,7 @@ function viewPainel() {
     </div>
     <div class="section">
       <div class="section-title"><h2>Funil</h2><a href="#/funil">Ver funil</a></div>
-      <div class="funnel">${stagesList().map((s) => `<i title="${esc(s.name)}" style="flex:${Math.max(cs.filter((c) => c.stage === s.key).length, 0.25)};background:${s.color}"></i>`).join('')}</div>
+      <div class="funnel">${stagesList().filter((s) => s.funnel === 'vendas').map((s) => `<i title="${esc(s.name)}" style="flex:${Math.max(cs.filter((c) => c.stage === s.key).length, 0.25)};background:${s.color}"></i>`).join('')}</div>
     </div>
     <div class="section">
       <div class="section-title"><h2>Precisam de atenção</h2><a href="#/conversas">Abrir conversas</a></div>
