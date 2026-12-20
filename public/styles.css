@@ -460,3 +460,6 @@ select.inp { color: var(--text); background: var(--bg); }
 .kpis { margin-left: 16px; margin-right: 16px; }
 .pform { margin: 8px 16px; padding: 12px; }
 .back-link { text-decoration: none; color: var(--text); display: inline-block; }
+
+a.btn:not(.primary) { color: var(--text); }
+.pform .actions { gap: 8px; margin-top: 12px; }

@@ -61,6 +61,11 @@ export async function handlePerfil(req: Request, env: Env, url: URL): Promise<Re
     return json({ ok: true, phone: full });
   }
 
+  if (p === '/api/sales' && method === 'GET') {
+    const r = await env.DB.prepare('SELECT s.*, c.name FROM sales s LEFT JOIN contacts c ON c.phone = s.phone ORDER BY s.created_at DESC, s.id DESC LIMIT 1000').all();
+    return json({ sales: r.results });
+  }
+
   let m = p.match(/^\/api\/clients\/(\d+)$/);
   if (m && method === 'GET') {
     const phone = m[1];

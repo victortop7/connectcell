@@ -16,6 +16,7 @@ const money = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'B
 const rand = (a) => a[Math.floor(Math.random() * a.length)];
 
 const ICON = {
+  cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L19.5 8H6"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg>',
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg>',
@@ -183,7 +184,7 @@ const stageLabel = (id) => esc(stageInfo(id).name);
 
 function tabbar(active) {
   const u = totalUnread();
-  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Atendimento', ICON.chat], ['clientes', 'Clientes', ICON.users], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
+  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Atendimento', ICON.chat], ['clientes', 'Clientes', ICON.users], ['vendas', 'Vendas', ICON.cart], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
   $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div><b>Connect</b><small>${esc(STORE)}</small></div></div>` + items.map(([id, label, icon]) =>
     `<a class="tab ${active === id || (id === 'conversas' && AT_PAGES.includes(active)) ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>WhatsApp via Orkesio</div>`;
 }
@@ -325,7 +326,7 @@ function viewClientes() {
   const n = (id) => state.contacts.filter((c) => c.stage === id).length;
   $('#view').innerHTML = `
     <div class="top"><h1>Clientes</h1><p class="sub">Funil de atendimento</p></div>
-    <button class="btn primary block" data-client-new style="margin:0 0 8px">Novo cliente</button>
+    <div class="pbtns" style="padding-left:0;padding-right:0"><a class="btn primary" href="#/cadastro" style="text-decoration:none">Cadastrar cliente</a><a class="btn" href="#/venda-nova" style="text-decoration:none">Nova venda</a></div>
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Buscar cliente" value="${esc(ui.cliQuery)}" autocomplete="off" /></label>
     <div class="chips">
       <button class="chip ${s === 'todos' ? 'on' : ''}" data-clis="todos">Todos<span class="c">${state.contacts.length}</span></button>
@@ -547,10 +548,10 @@ function route() {
   $('#detail').hidden = !split;
   if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
   $('#tabbar').classList.remove('off');
-  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, cliente: viewPerfil, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
+  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, cliente: viewPerfil, cadastro: viewCadastro, vendas: viewVendas, 'venda-nova': viewVendaNova, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
   if (!fn) { location.hash = '#/painel'; return; }
   if (split) { if (id && byId(id)) viewChat(id); else emptyDetail(); }
-  tabbar(page === 'cliente' ? 'clientes' : page);
+  tabbar(page === 'cliente' || page === 'cadastro' ? 'clientes' : page === 'venda-nova' ? 'vendas' : page);
   fn();
   v.scrollTop = keep;
 }
@@ -564,7 +565,7 @@ function refresh() {
   if (id && desk) { const c = byId(id); if (c) { paintChat(c, false); } }
   const searching = document.activeElement && document.activeElement.id === 'q';
   const top = $('#view').scrollTop;
-  tabbar(page);
+  tabbar(page === 'cliente' || page === 'cadastro' ? 'clientes' : page === 'venda-nova' ? 'vendas' : page);
   if (searching) return updateListOnly(page);
   if (page === 'precos' || page === 'tarefas' || page === 'respostas' || page === 'relatorio') return;
   if (page === 'funil') return paintFunil();
