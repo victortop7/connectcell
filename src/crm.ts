@@ -1,5 +1,5 @@
 // Funil, tarefas, respostas rápidas e relatório
-import { reactivationMessages, saveReactivation } from './funis';
+import { autoMessages, saveAutoMessages } from './funis';
 type Env = { DB: D1Database };
 const json = (d: unknown, s = 200) => Response.json(d, { status: s });
 const body = async (req: Request): Promise<Record<string, any>> => { try { return (await req.json()) as Record<string, any>; } catch { return {}; } };
@@ -66,10 +66,14 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     return json({ ok: true });
   }
 
-  if (p === '/api/reactivation' && method === 'GET') return json({ messages: await reactivationMessages(env) });
-  if (p === '/api/reactivation' && method === 'PUT') {
-    await saveReactivation(env, (await body(req)).messages);
-    return json({ ok: true });
+  const auto = p.match(/^\/api\/(reactivation|flowup)$/);
+  if (auto) {
+    const kind = auto[1] === 'flowup' ? 'followup' : 'reativacao';
+    if (method === 'GET') return json({ messages: await autoMessages(env, kind) });
+    if (method === 'PUT') {
+      await saveAutoMessages(env, kind, (await body(req)).messages);
+      return json({ ok: true });
+    }
   }
 
   if (p === '/api/tasks' && method === 'GET') {

@@ -8,7 +8,7 @@ const AT_TABS = [['conversas', 'Conversas'], ['funil', 'Funil'], ['tarefas', 'Ta
 const AT_PAGES = AT_TABS.map((t) => t[0]);
 const FUNNELS = [['vendas', 'Vendas'], ['followup', 'Flow up'], ['reativacao', 'Reativação']];
 const FUNNEL_HELP = {
-  followup: 'O lead entra no Flow up 1h quando o follow-up automático sai. Em cada etapa o tempo só conta depois que a mensagem é enviada; sem resposta, passa sozinho para a próxima. Se responder, volta para o funil de vendas.',
+  followup: 'O lead entra no Flow up 1h quando não responde a saudação em 30 minutos. Cada etapa (1h, 24h, 48h e 72h) manda a própria mensagem sozinha, das 8h às 21h, e o tempo conta depois que ela sai. Sem resposta na quarta, vai para Lead sem resposta (pronto para o disparo). Se responder, volta para o funil de vendas.',
   reativacao: 'Traga para cá os clientes que sumiram. Cada etapa (24h, 48h, 72h e 96h) manda a própria mensagem sozinha, das 8h às 21h. Se responder, volta para Em atendimento.',
 };
 const crm = { funnel: localStorage.getItem('connectcell.funnel') || 'vendas', view: localStorage.getItem('connectcell.funil') || 'quadro', set: 'andamento', q: '', origin: 'todas', tasks: [], replies: [], month: null, day: null, period: '7', rorigin: 'todas', report: null, drag: null };
@@ -16,7 +16,7 @@ const crm = { funnel: localStorage.getItem('connectcell.funnel') || 'vendas', vi
 const spDate = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date(t));
 const brDate = (s) => s.split('-').reverse().slice(0, 2).join('/');
 const stagesList = () => state.stages || [];
-const stageName = (s) => (s.funnel === 'followup' && s.key === 'fusem' ? 'Flow up: sem resposta' : s.funnel === 'reativacao' && s.key === 'resem' ? 'Reativação: sem resposta' : s.name);
+const stageName = (s) => (s.funnel === 'followup' && s.key === 'fusem' ? 'Lead sem resposta' : s.funnel === 'reativacao' && s.key === 'resem' ? 'Reativação: sem resposta' : s.name);
 const stageInfo = (k) => stagesList().find((s) => s.key === k) || { key: k, name: k, color: '#94a3b8' };
 const originTag = (o) => `<span class="otag" style="--c:${(ORIGINS[o] || ORIGINS[''])[1]}">${(ORIGINS[o] || ORIGINS[''])[0]}</span>`;
 const opt = (v, label, sel) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(label)}</option>`;
@@ -77,7 +77,7 @@ function viewFunil() {
       <input class="inp" id="fq" type="search" placeholder="Buscar por nome ou telefone" value="${esc(crm.q)}" autocomplete="off">
       <select class="inp" id="forigin">${opt('todas', 'Todas as origens', crm.origin)}${Object.entries(ORIGINS).map(([k, v]) => opt(k, v[0], crm.origin)).join('')}</select>
       <button class="btn" data-fview>${crm.view === 'quadro' ? 'Ver em lista' : 'Ver em quadro'}</button>
-      ${crm.funnel === 'vendas' ? '<button class="btn" data-stagenew>Nova etapa</button>' : ''}${crm.funnel === 'reativacao' ? '<button class="btn" data-remsgs>Mensagens automáticas</button>' : ''}
+      ${crm.funnel === 'vendas' ? '<button class="btn" data-stagenew>Nova etapa</button>' : ''}${crm.funnel !== 'vendas' ? '<button class="btn" data-remsgs>Mensagens automáticas</button>' : ''}
     </div>
     <div id="board"></div>`;
   paintFunil();
@@ -133,17 +133,18 @@ async function stageDel(key) {
 }
 
 async function reactivationSheet() {
+  const fu = crm.funnel === 'followup';
   try {
-    const { messages } = await api('/reactivation');
-    openSheet(`<h3>Mensagens automáticas da Reativação</h3>
-      <p class="meta-line">Cada tentativa tem a sua mensagem, enviada 24 horas depois da anterior se o cliente não responder. Use {nome} e {saudacao} se quiser. Caixa vazia volta para o texto padrão.</p>
-      <div id="re-list">${messages.map((m, i) => `<label class="lbl">Reativação ${(i + 1) * 24}h</label><textarea class="inp re-msg" rows="3">${esc(m)}</textarea>`).join('')}</div>
+    const { messages } = await api(fu ? '/flowup' : '/reactivation');
+    openSheet(`<h3>Mensagens automáticas do ${fu ? 'Flow up' : 'Reativação'}</h3>
+      <p class="meta-line">Cada tentativa tem a sua mensagem, enviada 24 horas depois da anterior se o cliente não responder. Use {nome}, {saudacao}${fu ? ' e {modelo} (o aparelho do lead)' : ''} se quiser. Caixa vazia volta para o texto padrão.</p>
+      <div id="re-list">${messages.map((m, i) => `<label class="lbl">${fu ? 'Flow up ' + ['1h', '24h', '48h', '72h'][i] : 'Reativação ' + (i + 1) * 24 + 'h'}</label><textarea class="inp re-msg" rows="3">${esc(m)}</textarea>`).join('')}</div>
       <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-resave>Salvar</button></div>`);
   } catch (e) { flash('Erro', e.message); }
 }
 async function reactivationSave() {
   try {
-    await api('/reactivation', { method: 'PUT', body: { messages: [...document.querySelectorAll('.re-msg')].map((t) => t.value) } });
+    await api(crm.funnel === 'followup' ? '/flowup' : '/reactivation', { method: 'PUT', body: { messages: [...document.querySelectorAll('.re-msg')].map((t) => t.value) } });
     closeSheet();
   } catch (e) { flash('Erro', e.message); }
 }

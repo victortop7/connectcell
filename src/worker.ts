@@ -1,5 +1,5 @@
 import { handleCrm, listStages, stageExists } from './crm';
-import { setStage, onMessage, advanceFunnels, reactivationQueue } from './funis';
+import { setStage, onMessage, advanceFunnels, autoQueue, enterFlowUp } from './funis';
 import { handleUpload, servePublicFile, sendFile, mediaLink, typeOf, LABEL } from './midia';
 export interface Env {
   DB: D1Database;
@@ -221,10 +221,12 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
       const text = variants[Math.floor(Math.random() * variants.length)];
       // o primeiro follow-up coloca o lead no funil Flow up
       await setStage(env, c.phone, 'fu1', now);
-      await env.DB.prepare('UPDATE contacts SET fu_sent_at = ? WHERE phone = ?').bind(now, c.phone).run();
+      await env.DB.prepare('UPDATE contacts SET fu_sent_at = ?, fu_auto_at = NULL WHERE phone = ?').bind(now, c.phone).run();
       items.push({ phone: c.phone, text });
     }
-    items.push(...(await reactivationQueue(env, now, 5 - items.length)));
+    // lead que não respondeu a saudação em 30 min entra no Flow up; depois sai a mensagem da etapa (Flow up e Reativação)
+    await enterFlowUp(env, now, 5 - items.length);
+    items.push(...(await autoQueue(env, now, 5 - items.length)));
     return json({ items });
   }
   return json({ error: 'not found' }, 404);
