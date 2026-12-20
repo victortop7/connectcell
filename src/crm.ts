@@ -5,7 +5,7 @@ const json = (d: unknown, s = 200) => Response.json(d, { status: s });
 const body = async (req: Request): Promise<Record<string, any>> => { try { return (await req.json()) as Record<string, any>; } catch { return {}; } };
 const str = (v: unknown, n: number) => String(v ?? '').trim().slice(0, n);
 const color = (v: unknown) => (/^#[0-9a-fA-F]{6}$/.test(String(v)) ? String(v) : '#94a3b8');
-const FIXED = ['novo', 'atendimento', 'orcamento', 'reservado', 'fechado', 'perdido', 'fu1', 'fu24', 'fu48', 'fusem', 're24', 're48', 're72', 'resem'];
+const FIXED = ['novo', 'atendimento', 'orcamento', 'reservado', 'fechado', 'perdido', 'fu1', 'fu24', 'fu48', 'fu72', 'fusem', 're24', 're48', 're72', 're96', 'resem'];
 export const ORIGINS = ['', 'anuncio', 'indicacao', 'organico', 'outro'];
 
 export async function stageExists(env: Env, key: unknown) {
