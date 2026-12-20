@@ -30,6 +30,9 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     if ('item' in b) add('item', str(b.item, 120));
     if ('brand' in b) add('brand', str(b.brand, 40));
     if ('notes' in b) add('notes', str(b.notes, 2000));
+    if ('cpf' in b) add('cpf', str(b.cpf, 20));
+    if ('address' in b) add('address', str(b.address, 300));
+    if ('instagram' in b) add('instagram', str(b.instagram, 60));
     if ('tags' in b) add('tags', str(b.tags, 200));
     if ('value' in b) add('value', Math.max(0, Number(b.value) || 0));
     if ('priority' in b && ['baixa', 'normal', 'alta'].includes(b.priority)) add('priority', b.priority);

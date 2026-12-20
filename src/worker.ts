@@ -1,5 +1,6 @@
 import { handleCrm, listStages, stageExists } from './crm';
 import { setStage, onMessage, advanceFunnels, autoQueue, enterFlowUp } from './funis';
+import { loadFees, saveFees, parcela, handlePerfil } from './perfil';
 import { handleUpload, servePublicFile, sendFile, mediaLink, typeOf, LABEL } from './midia';
 export interface Env {
   DB: D1Database;
@@ -56,15 +57,21 @@ const brl = (n: number) => 'R$' + n.toLocaleString('pt-BR', { minimumFractionDig
 
 interface Product { id: number; category: string; brand: string; name: string; spec: string; colors: string; price: number; inst10: number | null; inst12: number | null; active: number; updated_at: number }
 
-function installments(p: Product, fee10: number, fee12: number) {
-  const i10 = p.inst10 ?? (fee10 > 0 ? Math.round(((p.price * (1 + fee10 / 100)) / 10) * 100) / 100 : null);
-  const i12 = p.inst12 ?? (fee12 > 0 ? Math.round(((p.price * (1 + fee12 / 100)) / 12) * 100) / 100 : null);
-  return { i10, i12 };
+/* Parcelas mostradas no cartão de orçamento (só as que têm taxa definida ou valor digitado no aparelho) */
+const SHOW_INST = [10, 12, 18];
+
+function installments(p: Product, fees: Record<number, number>) {
+  const calc = (n: number) => {
+    const manual = n === 10 ? p.inst10 : n === 12 ? p.inst12 : null;
+    if (manual != null) return manual;
+    return fees[n] > 0 ? parcela(p.price, n, fees[n]) : null;
+  };
+  return { i10: calc(10), i12: calc(12), i18: calc(18) };
 }
 
-/* Card de orçamento no mesmo formato que a loja já manda no WhatsApp */
-function productCard(p: Product, fee10: number, fee12: number): string {
-  const { i10, i12 } = installments(p, fee10, fee12);
+/* Card de orçamento no mesmo formato que a loja já manda no WhatsApp. Pagamento: Pix ou cartão à vista, ou cartão parcelado com a taxa do cliente. */
+function productCard(p: Product, fees: Record<number, number>): string {
+  const inst = installments(p, fees);
   const icon = p.category === 'tablet' ? '💻' : '📲';
   const colors = p.colors
     .split(',')
@@ -74,14 +81,16 @@ function productCard(p: Product, fee10: number, fee12: number): string {
     .join(' / ');
   const lines = [`${icon} ${p.name}${p.spec ? ' - ' + p.spec : ''}`];
   if (colors) lines.push('Cores: ' + colors);
-  if (i10) lines.push('💳 10x de ' + brl(i10));
-  if (i12) lines.push('💳 12x de ' + brl(i12));
-  lines.push('💰 À vista: ' + brl(p.price) + ' (PIX/espécie)');
+  for (const n of SHOW_INST) {
+    const v = n === 10 ? inst.i10 : n === 12 ? inst.i12 : inst.i18;
+    if (v) lines.push(`💳 ${n}x de ` + brl(v));
+  }
+  lines.push('💰 À vista: ' + brl(p.price) + ' (PIX ou cartão à vista)');
   return lines.join('\n');
 }
 
 async function feeSettings(env: Env) {
-  return { fee10: Number((await getSetting(env, 'fee10_pct', '')) || 0), fee12: Number((await getSetting(env, 'fee12_pct', '')) || 0) };
+  return loadFees(env);
 }
 
 const num = (v: unknown): number | null => {
@@ -145,6 +154,7 @@ async function listConversations(env: Env) {
       hours: await getSetting(env, 'hours', '09:00 às 19:00'),
       fee10_pct: await getSetting(env, 'fee10_pct', ''),
       fee12_pct: await getSetting(env, 'fee12_pct', ''),
+      fees: await loadFees(env),
     },
   };
 }
@@ -193,10 +203,10 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
   }
   // GET /api/n8n/catalog  -> tabela de preços já formatada para o agente
   if (url.pathname === '/api/n8n/catalog' && req.method === 'GET') {
-    const { fee10, fee12 } = await feeSettings(env);
-    const r = await env.DB.prepare('SELECT * FROM products WHERE active = 1 ORDER BY category, brand, name, price').all<Product>();
+    const fees = await feeSettings(env);
+    const r = await env.DB.prepare('SELECT * FROM products WHERE active = 1 AND price > 0 ORDER BY category, brand, name, price').all<Product>();
     if (!r.results.length) return json({ count: 0, text: 'TABELA DE PREÇOS VAZIA: não informe valores, diga que um vendedor vai passar o orçamento.' });
-    const text = r.results.map((p) => productCard(p, fee10, fee12)).join('\n\n---\n\n');
+    const text = r.results.map((p) => productCard(p, fees)).join('\n\n---\n\n');
     return json({ count: r.results.length, text });
   }
   // GET /api/n8n/followups -> quem está há mais de 1h sem responder o orçamento (marca como enviado)
@@ -237,6 +247,8 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
   if (crm) return crm;
   const now = Date.now();
   const p = url.pathname;
+  const perfil = await handlePerfil(req, env, url);
+  if (perfil) return perfil;
   const up = await handleUpload(req, env, url);
   if (up) return up;
   const media = p.match(/^\/api\/media\/(\d+)$/);
@@ -248,7 +260,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     const phone = m[1];
     const action = m[2];
     if (!action && req.method === 'DELETE') {
-      await env.DB.batch([env.DB.prepare('DELETE FROM messages WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM contacts WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM tasks WHERE phone = ?').bind(phone)]);
+      await env.DB.batch([env.DB.prepare('DELETE FROM interests WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM sales WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM messages WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM contacts WHERE phone = ?').bind(phone), env.DB.prepare('DELETE FROM tasks WHERE phone = ?').bind(phone)]);
       return json({ ok: true });
     }
     if (!action && req.method === 'GET') {
@@ -323,8 +335,8 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === '/api/products' && req.method === 'GET') {
     const r = await env.DB.prepare('SELECT * FROM products ORDER BY category, brand, name, price').all<Product>();
-    const { fee10, fee12 } = await feeSettings(env);
-    return json({ products: r.results.map((x) => ({ ...x, calc: installments(x, fee10, fee12) })), fee10, fee12 });
+    const fees = await feeSettings(env);
+    return json({ products: r.results.map((x) => ({ ...x, calc: installments(x, fees) })), fee10: fees[10] ?? 0, fee12: fees[12] ?? 0, fees });
   }
   if (p === '/api/products' && req.method === 'POST') {
     const c = cleanProduct(await readBody(req));
@@ -379,8 +391,11 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
   if (p === '/api/settings' && req.method === 'POST') {
     const b = await readBody(req);
     if (b.default_mode === 'auto' || b.default_mode === 'off') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('default_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.default_mode).run();
+    if (b.fees && typeof b.fees === 'object') {
+      try { await saveFees(env, b.fees); } catch (e) { return json({ error: (e as Error).message }, 400); }
+    }
     for (const k of ['fee10_pct', 'fee12_pct']) {
-      if (k in b) {
+      if (k in b && !b.fees) {
         const v = b[k] === '' || b[k] === null ? '' : String(Number(String(b[k]).replace(',', '.')));
         if (v === 'NaN') return json({ error: 'Taxa inválida' }, 400);
         await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v).run();

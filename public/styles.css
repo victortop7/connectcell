@@ -446,3 +446,17 @@ select.inp { color: var(--text); background: var(--bg); }
 #fileprev img, #fileprev video { max-height: 180px; width: auto; margin: 0 auto; }
 .recdot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
 #rectime { font-family: var(--mono); }
+
+/* ---------- Perfil do cliente ---------- */
+.profile-head { display: flex; align-items: center; gap: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 12px; }
+.kpis .kpi { padding: 10px 12px; }
+.kpis .kpi small { display: block; color: var(--muted); font-size: 12px; }
+.kpis .kpi b { font-size: 17px; }
+.fees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 50vh; overflow: auto; }
+@media (min-width: 960px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+.profile-head { padding: 0 16px; }
+.pbtns { display: flex; align-items: center; gap: 8px; padding: 8px 16px; flex-wrap: wrap; }
+.kpis { margin-left: 16px; margin-right: 16px; }
+.pform { margin: 8px 16px; padding: 12px; }
+.back-link { text-decoration: none; color: var(--text); display: inline-block; }

@@ -325,13 +325,14 @@ function viewClientes() {
   const n = (id) => state.contacts.filter((c) => c.stage === id).length;
   $('#view').innerHTML = `
     <div class="top"><h1>Clientes</h1><p class="sub">Funil de atendimento</p></div>
+    <button class="btn primary block" data-client-new style="margin:0 0 8px">Novo cliente</button>
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Buscar cliente" value="${esc(ui.cliQuery)}" autocomplete="off" /></label>
     <div class="chips">
       <button class="chip ${s === 'todos' ? 'on' : ''}" data-clis="todos">Todos<span class="c">${state.contacts.length}</span></button>
       ${stagesList().map((st) => `<button class="chip ${s === st.key ? 'on' : ''}" data-clis="${st.key}">${esc(st.name)}<span class="c">${n(st.key)}</span></button>`).join('')}
     </div>
     <div class="list">${list.length ? list.map((c) => `
-      <button class="row" data-client="${c.id}">
+      <button class="row" data-profile="${c.id}">
         <div class="avatar">${esc(initials(c.name))}</div>
         <div class="body">
           <div class="l1"><span class="name">${esc(c.name)}</span><span class="tag stage s-${c.stage}">${stageLabel(c.stage)}</span></div>
@@ -368,7 +369,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const numOrNull = (v) => { const s = String(v).trim().replace(/\./g, '').replace(',', '.'); if (!s) return null; const n = Number(s); return isNaN(n) ? NaN : n; };
 const fmtIn = (n) => (n == null ? '' : Number(n).toFixed(2).replace('.', ','));
 const catOf = (name) => (/tablet|\bpad\b/i.test(name) ? 'tablet' : 'celular');
-const brandOf = (name) => (/black\s*shark/i.test(name) ? 'Black Shark' : /iphone/i.test(name) ? 'iPhone' : /poco/i.test(name) ? 'Poco' : /realme/i.test(name) ? 'Realme' : /infinix/i.test(name) ? 'Infinix' : /redmi|xiaomi|\bmi\b/i.test(name) ? 'Xiaomi' : '');
+const brandOf = (name) => (/hotwav|hoteav/i.test(name) ? 'Hotwav' : /samsung/i.test(name) ? 'Samsung' : /black\s*shark/i.test(name) ? 'Black Shark' : /iphone/i.test(name) ? 'iPhone' : /poco/i.test(name) ? 'Poco' : /realme/i.test(name) ? 'Realme' : /infinix/i.test(name) ? 'Infinix' : /redmi|xiaomi|\bmi\b/i.test(name) ? 'Xiaomi' : '');
 
 async function loadProducts() {
   const d = await api('/products');
@@ -389,7 +390,7 @@ function viewPrecos() {
 function paintPrecos(full) {
   const list = filteredProducts();
   const n = ui.products.length;
-  const row = (p) => `<button class="row prod ${p.active ? '' : 'inactive'}" data-prod="${p.id}"><div class="body"><div class="l1"><span class="name">${esc(p.name)} <span class="spec mono">${esc(p.spec)}</span></span><span class="time mono" style="color:var(--text);font-size:13px">${money(p.price)}</span></div><div class="l2"><span class="preview">${esc(p.colors || 'Sem cores')}</span><span class="time mono">${p.calc && p.calc.i10 ? '10x ' + money(p.calc.i10) : ''}</span></div></div></button>`;
+  const row = (p) => `<button class="row prod ${p.active ? '' : 'inactive'}" data-prod="${p.id}"><div class="body"><div class="l1"><span class="name">${esc(p.name)} <span class="spec mono">${esc(p.spec)}</span></span><span class="time mono" style="color:${p.price > 0 ? 'var(--text)' : 'var(--amber)'};font-size:13px">${p.price > 0 ? money(p.price) : 'Definir preço'}</span></div><div class="l2"><span class="preview">${esc(p.colors || 'Sem cores')}</span><span class="time mono">${p.calc && p.calc.i10 ? '10x ' + money(p.calc.i10) : ''}</span></div></div></button>`;
   const rows = list.length ? `<div class="group card">${list.map(row).join('')}</div>` : `<div class="empty"><b>${n ? 'Nada encontrado' : 'Tabela vazia'}</b><p>${n ? 'Tente outro termo.' : 'Toque em Importar lista e cole a lista de preços do WhatsApp.'}</p></div>`;
   const cats = [['todos', 'Todos'], ['celular', 'Celulares'], ['tablet', 'Tablets'], ['off', 'Inativos']];
   const html = `
@@ -423,7 +424,7 @@ async function prodSave(id) {
   const price = numOrNull($('#p-price').value), i10 = numOrNull($('#p-i10').value), i12 = numOrNull($('#p-i12').value);
   const name = $('#p-name').value.trim();
   if (!name) return flash('Falta o modelo', 'Escreva o nome do aparelho.');
-  if (price == null || isNaN(price) || price <= 0) return flash('Preço inválido', 'Digite o valor à vista, ex: 2599,90');
+  if (price == null || isNaN(price) || price < 0) return flash('Preço inválido', 'Digite o valor à vista, ex: 2599,90 (ou 0 para deixar sem preço)');
   if (isNaN(i10) || isNaN(i12)) return flash('Parcela inválida', 'Use só números, ex: 292,27');
   const body = { name, spec: $('#p-spec').value.trim(), brand: $('#p-brand').value.trim() || brandOf(name), colors: $('#p-colors').value.trim(), price, inst10: i10, inst12: i12, category: $('#p-cat').value, active: $('#p-active').value === '1' ? 1 : 0 };
   try {
@@ -451,16 +452,20 @@ async function doAdjust() {
 }
 
 function feesSheet() {
-  const s = state.settings;
+  const f = state.settings.fees || {};
   openSheet(`
-    <h3>Parcelas no cartão</h3><p class="meta-line">Taxa somada ao valor à vista para calcular 10x e 12x. Deixe em branco para não mostrar parcelas calculadas. Parcelas digitadas no aparelho têm prioridade.</p>
-    <div class="two"><div><label class="lbl">Taxa 10x (%)</label><input class="inp mono" id="f-10" inputmode="decimal" value="${esc(String(s.fee10_pct || '').replace('.', ','))}" placeholder="12"></div><div><label class="lbl">Taxa 12x (%)</label><input class="inp mono" id="f-12" inputmode="decimal" value="${esc(String(s.fee12_pct || '').replace('.', ','))}" placeholder="15"></div></div>
+    <h3>Parcelas no cartão</h3><p class="meta-line">Pix e cartão à vista não têm taxa. No parcelado de 2x a 18x a taxa é sempre do cliente: o valor à vista é somado a ela e dividido pelas parcelas. Deixe em branco a parcela que você não trabalha. Parcelas digitadas no aparelho (10x e 12x) têm prioridade.</p>
+    <div class="fees">${Array.from({ length: 17 }, (_, i) => i + 2).map((n) => `<div><label class="lbl">${n}x (%)</label><input class="inp mono fee-in" data-n="${n}" inputmode="decimal" value="${esc(String(f[n] || '').replace('.', ','))}" placeholder="0"></div>`).join('')}</div>
     <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-psavefees>Salvar</button></div>`);
 }
 async function saveFees() {
-  const a = numOrNull($('#f-10').value), b = numOrNull($('#f-12').value);
-  if (isNaN(a) || isNaN(b)) return flash('Taxa inválida', 'Use só números, ex: 12,5');
-  try { await api('/settings', { method: 'POST', body: { fee10_pct: a == null ? '' : a, fee12_pct: b == null ? '' : b } }); closeSheet(); await loadList(); await loadProducts(); paintPrecos(true); } catch (e) { flash('Erro', e.message); }
+  const fees = {};
+  for (const el of document.querySelectorAll('.fee-in')) {
+    const v = numOrNull(el.value);
+    if (isNaN(v)) return flash('Taxa inválida', `Confira a taxa de ${el.dataset.n}x. Use só números, ex: 12,5`);
+    fees[el.dataset.n] = v == null ? '' : v;
+  }
+  try { await api('/settings', { method: 'POST', body: { fees } }); closeSheet(); await loadList(); await loadProducts(); paintPrecos(true); } catch (e) { flash('Erro', e.message); }
 }
 
 /* Leitor da lista colada do WhatsApp */
@@ -542,10 +547,10 @@ function route() {
   $('#detail').hidden = !split;
   if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
   $('#tabbar').classList.remove('off');
-  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
+  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, cliente: viewPerfil, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
   if (!fn) { location.hash = '#/painel'; return; }
   if (split) { if (id && byId(id)) viewChat(id); else emptyDetail(); }
-  tabbar(page);
+  tabbar(page === 'cliente' ? 'clientes' : page);
   fn();
   v.scrollTop = keep;
 }

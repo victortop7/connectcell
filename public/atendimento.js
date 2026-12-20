@@ -160,7 +160,7 @@ function clientSheet(id) {
     <div class="two"><div><label class="lbl">Origem do lead</label><select class="inp" id="l-origin">${Object.entries(ORIGINS).map(([k, v]) => opt(k, v[0], c.origin)).join('')}</select></div><div><label class="lbl">Prioridade</label><select class="inp" id="l-prio">${Object.entries(PRIOS).map(([k, v]) => opt(k, v, c.priority)).join('')}</select></div></div>
     <div class="two"><div><label class="lbl">Valor da venda</label><input class="inp mono" id="l-value" inputmode="decimal" value="${c.value ? c.value.toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></div><div><label class="lbl">Etiquetas</label><input class="inp" id="l-tags" value="${esc(c.tags)}" placeholder="retorno, indicação"></div></div>
     <label class="lbl">Anotações</label><textarea class="inp" id="l-notes" rows="3" placeholder="O que o cliente procura, objeções, próximos passos">${esc(c.notes)}</textarea>
-    <div class="actions"><button class="btn" data-task-new="${c.id}">Criar tarefa</button><button class="btn" data-open="${c.id}">Abrir conversa</button></div>
+    <div class="actions"><button class="btn" data-task-new="${c.id}">Criar tarefa</button><button class="btn" data-open="${c.id}">Abrir conversa</button><button class="btn" data-profile="${c.id}">Ver perfil</button></div>
     <div class="actions"><button class="btn" data-sheet-close>Fechar</button><button class="btn primary" data-leadsave="${c.id}">Salvar</button></div>
     <button class="btn danger block" style="margin-top:8px" data-leaddel="${c.id}">Apagar conversa e contato</button>`);
 }
