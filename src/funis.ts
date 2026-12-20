@@ -5,12 +5,13 @@ type Env = { DB: D1Database };
 
 interface Stage { key: string; funnel: string; pos: number; wait_hours: number | null; auto_send: number }
 
+// Uma mensagem por etapa da Reativação: 24h, 48h, 72h e 96h
+const REACTIVATION_STAGES = ['re24', 're48', 're72', 're96'];
 const REACTIVATION_DEFAULT = [
-  '{saudacao}, {nome}! Tudo bem? Aqui é da MD Imports. Você ainda está procurando um aparelho novo?',
-  'Oi, {nome}! {saudacao}! Faz um tempinho que conversamos. Ainda posso te ajudar a escolher seu celular?',
-  '{saudacao}, {nome}, tudo certo por aí? Temos novidades na tabela. Quer que eu te mande os valores atualizados?',
-  'Olá, {nome}! {saudacao}. Passando para saber se você já trocou de aparelho ou se ainda está pensando.',
-  'Oi, {nome}, {saudacao}! Se ainda quiser um celular novo, consigo te passar as opções com entrega em Fortaleza.',
+  'Oi! Conseguiu dar uma olhadinha na nossa proposta?',
+  'Ainda tem interesse no aparelho? Estou à disposição para te ajudar! 📱',
+  'Que tal aproveitar e garantir seu celular novo? Posso verificar as melhores condições para você! 🚀',
+  'Oi! 😊 Ainda está procurando seu celular novo? Quando quiser, será um prazer atender você aqui na MD Imports!',
 ];
 
 async function stageOf(env: Env, key: string) {
@@ -62,15 +63,14 @@ export async function advanceFunnels(env: Env, now: number) {
 
 export async function reactivationMessages(env: Env): Promise<string[]> {
   const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'reativacao_msgs'").first<{ value: string }>();
-  try {
-    const list = JSON.parse(r?.value || 'null');
-    if (Array.isArray(list) && list.length) return list.map(String);
-  } catch { /* usa o padrão */ }
-  return REACTIVATION_DEFAULT;
+  let list: unknown[] = [];
+  try { const j = JSON.parse(r?.value || 'null'); if (Array.isArray(j)) list = j; } catch { /* usa o padrão */ }
+  return REACTIVATION_DEFAULT.map((def, i) => String(list[i] ?? '').trim() || def);
 }
 
 export async function saveReactivation(env: Env, list: unknown) {
-  const ok = (Array.isArray(list) ? list : []).map((x) => String(x ?? '').trim().slice(0, 600)).filter(Boolean).slice(0, 15);
+  const arr = Array.isArray(list) ? list : [];
+  const ok = REACTIVATION_DEFAULT.map((_, i) => String(arr[i] ?? '').trim().slice(0, 600));
   await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('reativacao_msgs', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(ok)).run();
 }
 
@@ -83,20 +83,19 @@ export function fillText(text: string, name: string, now: number) {
     .replace(/,\s*([!,.?])/g, '$1').replace(/\s+([!,.?])/g, '$1').replace(/ {2,}/g, ' ').replace(/^[,\s]+/, '').trim();
 }
 
-/* Reativação 24h: textos em rodízio, poucos por rodada */
+/* Reativação: cada etapa manda a sua mensagem, poucas por rodada */
 export async function reactivationQueue(env: Env, now: number, limit: number) {
   if (limit <= 0) return [];
   const due = await env.DB.prepare(
-    "SELECT phone, name FROM contacts WHERE fu_auto_at IS NOT NULL AND fu_auto_at <= ? AND status = 'aberto' ORDER BY fu_auto_at LIMIT ?",
-  ).bind(now, limit).all<{ phone: string; name: string }>();
+    "SELECT phone, name, stage FROM contacts WHERE fu_auto_at IS NOT NULL AND fu_auto_at <= ? AND status = 'aberto' ORDER BY fu_auto_at LIMIT ?",
+  ).bind(now, limit).all<{ phone: string; name: string; stage: string }>();
   if (!due.results.length) return [];
   const msgs = await reactivationMessages(env);
-  let turn = Number((await env.DB.prepare("SELECT value FROM settings WHERE key = 'reativacao_rr'").first<{ value: string }>())?.value || 0);
   const items: { phone: string; text: string }[] = [];
   for (const d of due.results) {
     await env.DB.prepare('UPDATE contacts SET fu_auto_at = NULL WHERE phone = ?').bind(d.phone).run();
-    items.push({ phone: d.phone, text: fillText(msgs[turn++ % msgs.length], d.name, now) });
+    const i = REACTIVATION_STAGES.indexOf(d.stage);
+    if (i >= 0) items.push({ phone: d.phone, text: fillText(msgs[i], d.name, now) });
   }
-  await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('reativacao_rr', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(String(turn)).run();
   return items;
 }

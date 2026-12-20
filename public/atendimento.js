@@ -9,7 +9,7 @@ const AT_PAGES = AT_TABS.map((t) => t[0]);
 const FUNNELS = [['vendas', 'Vendas'], ['followup', 'Flow up'], ['reativacao', 'Reativação']];
 const FUNNEL_HELP = {
   followup: 'O lead entra no Flow up 1h quando o follow-up automático sai. Em cada etapa o tempo só conta depois que a mensagem é enviada; sem resposta, passa sozinho para a próxima. Se responder, volta para o funil de vendas.',
-  reativacao: 'Traga para cá os clientes que sumiram. A mensagem da Reativação 24h sai sozinha, em rodízio, das 8h às 21h; nas outras etapas é a equipe que manda. Se responder, volta para Em atendimento.',
+  reativacao: 'Traga para cá os clientes que sumiram. Cada etapa (24h, 48h, 72h e 96h) manda a própria mensagem sozinha, das 8h às 21h. Se responder, volta para Em atendimento.',
 };
 const crm = { funnel: localStorage.getItem('connectcell.funnel') || 'vendas', view: localStorage.getItem('connectcell.funil') || 'quadro', set: 'andamento', q: '', origin: 'todas', tasks: [], replies: [], month: null, day: null, period: '7', rorigin: 'todas', report: null, drag: null };
 
@@ -136,9 +136,8 @@ async function reactivationSheet() {
   try {
     const { messages } = await api('/reactivation');
     openSheet(`<h3>Mensagens automáticas da Reativação</h3>
-      <p class="meta-line">Saem em rodízio: cada lead recebe a próxima da lista. Use {nome} e {saudacao}. Quanto mais variações, menor o risco de bloqueio. Caixa vazia é apagada.</p>
-      <div id="re-list">${messages.map((m) => `<textarea class="inp re-msg" rows="3">${esc(m)}</textarea>`).join('')}</div>
-      <button class="btn block" data-reinsert style="margin-top:8px">Adicionar variação</button>
+      <p class="meta-line">Cada tentativa tem a sua mensagem, enviada 24 horas depois da anterior se o cliente não responder. Use {nome} e {saudacao} se quiser. Caixa vazia volta para o texto padrão.</p>
+      <div id="re-list">${messages.map((m, i) => `<label class="lbl">Reativação ${(i + 1) * 24}h</label><textarea class="inp re-msg" rows="3">${esc(m)}</textarea>`).join('')}</div>
       <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-resave>Salvar</button></div>`);
   } catch (e) { flash('Erro', e.message); }
 }
