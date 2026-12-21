@@ -352,6 +352,12 @@ function viewGestao() {
       <div class="setting"><div class="t"><b>Promoções ativas</b><small>A IA divulga as ofertas da semana</small></div>${sw('promo', s.promo)}</div>
       <div class="setting"><div class="t"><b>Avisos de mensagem</b><small>Mostrar aviso quando chegar cliente (neste aparelho)</small></div>${sw('notify', prefs.notify)}</div>
     </div>
+    <div class="section"><div class="section-title"><h2>Saudação de anúncio</h2></div></div>
+    <div class="group card">
+      <div class="setting" style="display:block"><div class="t"><b>Frases que ativam a saudação</b><small>Só quem vier do anúncio recebe a saudação automática. Uma frase por linha: se a primeira mensagem do cliente tiver uma delas (sem diferenciar maiúscula ou acento), o robô saúda. Quem escrever outra coisa fica para a equipe.</small></div>
+      <textarea id="ad-triggers" rows="7" style="width:100%;margin-top:10px;background:transparent;color:inherit;border:1px solid var(--border,#333);border-radius:8px;padding:10px;font:inherit">${esc(s.ad_triggers || '')}</textarea>
+      <button class="btn primary" data-adsave="1" style="margin-top:10px">Salvar frases</button></div>
+    </div>
     <div class="section"><div class="section-title"><h2>Loja e horário</h2></div></div>
     <div class="group card">
       <div class="setting"><div class="t"><b>${esc(STORE)}</b><small>Horário de atendimento</small></div><span class="hours">${esc(s.hours)}</span></div>
@@ -634,6 +640,7 @@ document.addEventListener('click', (e) => {
     else if (k === 'default_mode') api('/settings', { method: 'POST', body: { default_mode: state.settings.default_mode === 'auto' ? 'off' : 'auto' } }).then(loadList).then(viewGestao).catch((err) => flash('Erro', err.message));
     else if (k === 'promo') api('/settings', { method: 'POST', body: { promo: !state.settings.promo } }).then(loadList).then(viewGestao).catch((err) => flash('Erro', err.message));
   }
+  else if ('adsave' in d) { const v = $('#ad-triggers').value; api('/settings', { method: 'POST', body: { ad_triggers: v } }).then(loadList).then(() => { viewGestao(); flash('Salvo', 'Frases do anúncio atualizadas'); }).catch((err) => flash('Erro', err.message)); }
   else if ('logout' in d) { localStorage.removeItem(PW_KEY); auth.ok = false; state.contacts = []; ui.sig = ''; showLogin(); }
   else if ('sheetClose' in d) closeSheet();
   else if (d.pcat) { ui.prodCat = d.pcat; paintPrecos(); }

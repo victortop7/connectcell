@@ -151,12 +151,19 @@ async function listConversations(env: Env) {
     settings: {
       default_mode: await getSetting(env, 'default_mode', 'off'),
       promo: (await getSetting(env, 'promo', '1')) === '1',
+      ad_triggers: await getSetting(env, 'ad_triggers', AD_DEFAULT),
       hours: await getSetting(env, 'hours', '09:00 às 19:00'),
       fee10_pct: await getSetting(env, 'fee10_pct', ''),
       fee12_pct: await getSetting(env, 'fee12_pct', ''),
       fees: await loadFees(env),
     },
   };
+}
+
+const AD_DEFAULT = 'Quero saber o valor desse modelo\nQuero aproveitar essa oferta\nQuero simular parcelamento\nQuero ver outros modelos\nTem pronta entrega?';
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+async function adTriggers(env: Env): Promise<string[]> {
+  return (await getSetting(env, 'ad_triggers', AD_DEFAULT)).split(/\r?\n/).map(norm).filter(Boolean);
 }
 
 async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
@@ -184,20 +191,23 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
         await env.DB.prepare('UPDATE contacts SET last_at = ? WHERE phone = ?').bind(now, phone).run();
       }
     }
-    const c = await env.DB.prepare('SELECT phone, name, brand, item, stage, mode, created_at FROM contacts WHERE phone = ?').bind(phone).first();
+    const c = await env.DB.prepare('SELECT phone, name, brand, item, stage, mode, created_at, origin FROM contacts WHERE phone = ?').bind(phone).first<any>();
     const hours = await getSetting(env, 'hours', '09:00 às 19:00');
     const promo = (await getSetting(env, 'promo', '1')) === '1';
     const g = await env.DB.prepare("SELECT 1 AS x FROM messages WHERE phone = ? AND sender IN ('bot', 'me') LIMIT 1").bind(phone).first();
     // saudação: só UMA execução do n8n pode mandar. Se chegar outra mensagem enquanto a saudação sai, ela não dispara a IA.
-    let greeted = !!g, pending = false;
-    if (!greeted && from === 'c' && added) {
+    let greeted = !!g, pending = false, skip = false;
+    // a saudação é só para quem veio de anúncio: marcado pelo WhatsApp como anúncio ou primeira mensagem igual a um gatilho
+    const isAd = c?.origin === 'anuncio' || b.origin === 'anuncio' || (await adTriggers(env)).some((t) => norm(text).includes(t));
+    if (!greeted && from === 'c' && added && !isAd) skip = true;
+    if (!greeted && from === 'c' && added && isAd) {
       const claim = await env.DB.prepare('UPDATE contacts SET greet_claim = ? WHERE phone = ? AND (greet_claim IS NULL OR greet_claim < ?)').bind(now, phone, now - 180000).run();
       if (!(claim.meta.changes ?? 0)) { greeted = true; pending = true; }
     }
     // últimas mensagens: o agente vê a saudação, os follow-ups e o que o cliente falou antes (as respostas 1, 2 e 3 do último follow-up fazem sentido)
     const rec = await env.DB.prepare("SELECT sender, body FROM messages WHERE phone = ? AND sender != 'sys' ORDER BY id DESC LIMIT 8").bind(phone).all<{ sender: string; body: string }>();
     const recent = rec.results.reverse().map((m) => (m.sender === 'c' ? 'Cliente: ' : 'Atendimento: ') + m.body.slice(0, 400)).join('\n');
-    return json({ ok: true, duplicate: !added, greeted, greeting_pending: pending, recent, contact: c, settings: { hours, promo } });
+    return json({ ok: true, duplicate: !added, greeted, greeting_pending: pending, skip_greeting: skip, recent, contact: c, settings: { hours, promo } });
   }
   // POST /api/n8n/lead { phone, brand, item, stage }  (usado pela ferramenta do agente)
   if (url.pathname === '/api/n8n/lead' && req.method === 'POST') {
@@ -402,6 +412,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
   if (p === '/api/settings' && req.method === 'POST') {
     const b = await readBody(req);
     if (b.default_mode === 'auto' || b.default_mode === 'off') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('default_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.default_mode).run();
+    if (typeof b.ad_triggers === 'string') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('ad_triggers', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.ad_triggers.slice(0, 4000)).run();
     if (b.fees && typeof b.fees === 'object') {
       try { await saveFees(env, b.fees); } catch (e) { return json({ error: (e as Error).message }, 400); }
     }
