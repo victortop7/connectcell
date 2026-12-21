@@ -124,13 +124,13 @@ export async function autoQueue(env: Env, now: number, limit: number) {
   return items;
 }
 
-/* Lead que recebeu a saudação e não respondeu em 30 min entra no Flow up 1h (uma vez só) */
+/* Lead em Novo contato que recebeu a saudação e não respondeu em 30 min entra no Flow up 1h (uma vez só) */
 export async function enterFlowUp(env: Env, now: number, limit: number) {
   if (limit <= 0) return 0;
   const last = "(SELECT %s FROM messages WHERE phone = c.phone AND sender != 'sys' ORDER BY id DESC LIMIT 1)";
   const r = await env.DB.prepare(
     `SELECT c.phone FROM contacts c
-     WHERE c.mode = 'auto' AND c.stage IN ('novo', 'atendimento') AND c.status = 'aberto' AND c.fu_greet = 0
+     WHERE c.mode = 'auto' AND c.stage = 'novo' AND c.status = 'aberto' AND c.fu_greet = 0
        AND ${last.replace('%s', 'sender')} IN ('bot', 'me')
        AND ${last.replace('%s', 'created_at')} BETWEEN ? AND ?
      LIMIT ?`,

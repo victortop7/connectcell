@@ -172,12 +172,14 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     if (type !== 'texto' && (!text || /^\[\w+\]$/.test(text))) text = `[${LABEL[type]}]`;
     if (!phone || !text) return json({ error: 'phone e text são obrigatórios' }, 400);
     await ensureContact(env, phone, String(b.name ?? '').slice(0, 120), now);
+    // o lead só sai de Novo contato quando RESPONDE à saudação (já existe mensagem nossa na conversa)
+    const hadReply = from === 'c' && !!(await env.DB.prepare("SELECT 1 AS x FROM messages WHERE phone = ? AND sender IN ('bot', 'me') LIMIT 1").bind(phone).first());
     const added = await addMessage(env, phone, from, text, b.ext_id ? String(b.ext_id) : null, now, { type, name: String(b.file_name ?? '').slice(0, 120) });
     if (b.origin === 'anuncio') await env.DB.prepare("UPDATE contacts SET origin = 'anuncio' WHERE phone = ? AND origin = ''").bind(phone).run();
     if (added) {
       if (from !== 'sys') await onMessage(env, phone, from === 'c', now);
       if (from === 'c') {
-        await env.DB.prepare("UPDATE contacts SET status = 'aberto', unread = unread + 1, last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now, phone).run();
+        await env.DB.prepare("UPDATE contacts SET status = 'aberto', unread = unread + 1, last_at = ?, stage = CASE WHEN stage = 'novo' AND ? = 1 THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now, hadReply ? 1 : 0, phone).run();
       } else {
         await env.DB.prepare('UPDATE contacts SET last_at = ? WHERE phone = ?').bind(now, phone).run();
       }
@@ -186,7 +188,13 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     const hours = await getSetting(env, 'hours', '09:00 às 19:00');
     const promo = (await getSetting(env, 'promo', '1')) === '1';
     const g = await env.DB.prepare("SELECT 1 AS x FROM messages WHERE phone = ? AND sender IN ('bot', 'me') LIMIT 1").bind(phone).first();
-    return json({ ok: true, duplicate: !added, greeted: !!g, contact: c, settings: { hours, promo } });
+    // saudação: só UMA execução do n8n pode mandar. Se chegar outra mensagem enquanto a saudação sai, ela não dispara a IA.
+    let greeted = !!g, pending = false;
+    if (!greeted && from === 'c' && added) {
+      const claim = await env.DB.prepare('UPDATE contacts SET greet_claim = ? WHERE phone = ? AND (greet_claim IS NULL OR greet_claim < ?)').bind(now, phone, now - 180000).run();
+      if (!(claim.meta.changes ?? 0)) { greeted = true; pending = true; }
+    }
+    return json({ ok: true, duplicate: !added, greeted, greeting_pending: pending, contact: c, settings: { hours, promo } });
   }
   // POST /api/n8n/lead { phone, brand, item, stage }  (usado pela ferramenta do agente)
   if (url.pathname === '/api/n8n/lead' && req.method === 'POST') {
