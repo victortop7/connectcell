@@ -130,7 +130,7 @@ export async function enterFlowUp(env: Env, now: number, limit: number) {
   const last = "(SELECT %s FROM messages WHERE phone = c.phone AND sender != 'sys' ORDER BY id DESC LIMIT 1)";
   const r = await env.DB.prepare(
     `SELECT c.phone FROM contacts c
-     WHERE c.mode = 'auto' AND c.stage = 'novo' AND c.status = 'aberto' AND c.fu_greet = 0
+     WHERE c.stage = 'novo' AND c.status = 'aberto' AND c.fu_greet = 0
        AND ${last.replace('%s', 'sender')} IN ('bot', 'me')
        AND ${last.replace('%s', 'created_at')} BETWEEN ? AND ?
      LIMIT ?`,
