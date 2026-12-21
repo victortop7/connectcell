@@ -194,7 +194,10 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
       const claim = await env.DB.prepare('UPDATE contacts SET greet_claim = ? WHERE phone = ? AND (greet_claim IS NULL OR greet_claim < ?)').bind(now, phone, now - 180000).run();
       if (!(claim.meta.changes ?? 0)) { greeted = true; pending = true; }
     }
-    return json({ ok: true, duplicate: !added, greeted, greeting_pending: pending, contact: c, settings: { hours, promo } });
+    // últimas mensagens: o agente vê a saudação, os follow-ups e o que o cliente falou antes (as respostas 1, 2 e 3 do último follow-up fazem sentido)
+    const rec = await env.DB.prepare("SELECT sender, body FROM messages WHERE phone = ? AND sender != 'sys' ORDER BY id DESC LIMIT 8").bind(phone).all<{ sender: string; body: string }>();
+    const recent = rec.results.reverse().map((m) => (m.sender === 'c' ? 'Cliente: ' : 'Atendimento: ') + m.body.slice(0, 400)).join('\n');
+    return json({ ok: true, duplicate: !added, greeted, greeting_pending: pending, recent, contact: c, settings: { hours, promo } });
   }
   // POST /api/n8n/lead { phone, brand, item, stage }  (usado pela ferramenta do agente)
   if (url.pathname === '/api/n8n/lead' && req.method === 'POST') {
