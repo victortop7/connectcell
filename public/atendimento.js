@@ -39,9 +39,9 @@ function leadsOfSet() {
     if (q && !(c.name + ' ' + c.phone + ' ' + c.raw + ' ' + c.item + ' ' + c.tags).toLowerCase().includes(q)) return false;
     const funnel = stageInfo(c.stage).funnel || 'vendas';
     if (crm.funnel !== 'vendas') return c.status !== 'resolvido' && funnel === crm.funnel;
+    if (crm.set === 'ganhas') return c.stage === 'fechado'; // venda ganha aparece sempre, mesmo se a conversa foi resolvida
     if (crm.set === 'resolvidos') return c.status === 'resolvido';
     if (c.status === 'resolvido') return false;
-    if (crm.set === 'ganhas') return c.stage === 'fechado';
     if (crm.set === 'perdidos') return c.stage === 'perdido';
     return funnel === 'vendas' && c.stage !== 'fechado' && c.stage !== 'perdido';
   });

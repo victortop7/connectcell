@@ -117,6 +117,7 @@ export async function handlePerfil(req: Request, env: Env, url: URL): Promise<Re
     // venda registrada: o valor do lead passa a ser o total vendido e ele vai para Fechado
     await env.DB.prepare('UPDATE contacts SET value = (SELECT COALESCE(SUM(total), 0) FROM sales WHERE phone = ?) WHERE phone = ?').bind(phone, phone).run();
     await setStage(env, phone, 'fechado', now);
+    await env.DB.prepare("UPDATE contacts SET status = 'aberto', last_at = ? WHERE phone = ?").bind(now, phone).run();
     return json({ ok: true, total });
   }
   m = p.match(/^\/api\/sales\/(\d+)$/);
