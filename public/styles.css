@@ -54,7 +54,7 @@ svg { display: block; }
   position: absolute; left: 0; right: 0; bottom: 0;
   height: calc(var(--tab-h) + var(--safe-b));
   padding-bottom: var(--safe-b);
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
   background: var(--surface); border-top: 1px solid var(--border);
   z-index: 20;
 }
@@ -463,3 +463,62 @@ select.inp { color: var(--text); background: var(--bg); }
 
 a.btn:not(.primary) { color: var(--text); }
 .pform .actions { gap: 8px; margin-top: 12px; }
+
+/* ===== Tema de vidro (mesma linguagem do Connect Óticas, versão escura) ===== */
+:root {
+  --surface: rgba(255, 255, 255, 0.045);
+  --surface-2: rgba(255, 255, 255, 0.07);
+  --surface-solid: rgba(20, 26, 26, 0.97);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-2: rgba(255, 255, 255, 0.16);
+  --blur: blur(18px) saturate(1.4);
+  --sombra: 0 10px 30px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.app { background: #0b0f0f; }
+.view.chat, .detail.chat { background: transparent; }
+
+/* luzes do fundo: turquesa, azul e um toque âmbar, se movendo devagar */
+.luzes { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.luzes span { position: absolute; border-radius: 50%; filter: blur(80px); will-change: transform; }
+.luzes span:nth-child(1) { width: 460px; height: 460px; left: -120px; top: -160px; background: radial-gradient(circle, #14c79a, transparent 70%); opacity: .34; animation: luzA 24s ease-in-out infinite; }
+.luzes span:nth-child(2) { width: 420px; height: 420px; right: -160px; top: 32%; background: radial-gradient(circle, #3b8cff, transparent 70%); opacity: .32; animation: luzB 28s ease-in-out infinite; }
+.luzes span:nth-child(3) { width: 360px; height: 360px; left: 25%; bottom: -180px; background: radial-gradient(circle, #f0b429, transparent 70%); opacity: .14; animation: luzA 32s ease-in-out infinite reverse; }
+@keyframes luzA { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(70px, 50px) scale(1.12); } }
+@keyframes luzB { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-80px, 60px) scale(.92); } }
+.view, .detail { position: relative; z-index: 1; }
+.app.split .view { background: transparent; }
+
+/* cartões e painéis em vidro */
+.card, .kpi, .store-badge, .segment, .chip.on, .search, .stages button {
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+}
+.card, .kpi { border-radius: 12px; box-shadow: var(--sombra); }
+.kpi { position: relative; overflow: hidden; }
+.kpi::after { content: ''; position: absolute; right: -30px; top: -30px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--cor, var(--dim)) 28%, transparent), transparent 70%); pointer-events: none; }
+.kpi.accent { --cor: var(--accent); } .kpi.amber { --cor: var(--amber); } .kpi.blue { --cor: var(--blue); }
+.segment { border-radius: 10px; }
+.segment button.on { background: rgba(255, 255, 255, 0.10); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.chip.on { background: rgba(255, 255, 255, 0.09); }
+
+/* barras fixas (topo da conversa, digitação, abas) também em vidro */
+.chat-head, .composer, .tabbar { background: rgba(14, 19, 19, 0.55); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.toast { background: var(--surface-solid); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+
+/* janelas por cima do conteúdo: vidro mais fechado para ler bem */
+.sheet { background: rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.sheet .panel { background: var(--surface-solid); box-shadow: 0 -12px 40px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06); }
+
+/* botões */
+.btn { background: rgba(255, 255, 255, 0.06); border-radius: 10px; transition: background .15s, border-color .15s; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.btn:hover { background: rgba(255, 255, 255, 0.10); }
+.btn.primary { background: var(--accent); box-shadow: 0 6px 18px rgba(45, 212, 160, .30); }
+.btn.primary:hover { background: #3fe0b0; }
+
+/* conversa */
+.msg { box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.msg.c { background: rgba(255, 255, 255, 0.07); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.composer textarea { background: rgba(255, 255, 255, 0.06); border-radius: 10px; }
+
+/* aba ativa com brilho suave e entrada dos blocos */
+.tab.on::before { box-shadow: 0 0 10px var(--accent); }
+@media (prefers-reduced-motion: reduce) { .luzes span { animation: none !important; } }

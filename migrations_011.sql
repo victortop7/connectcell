@@ -1,0 +1,4 @@
+INSERT INTO quick_replies (title, shortcut, body) VALUES
+('Objeção de preço (mais baixo)', 'preco', 'Entendo, {nome}. Só me ajuda a comparar certinho: esse valor que tu viu é do mesmo modelo e memória, com 1 ano de garantia e pagamento na entrega? Porque aqui tu só paga quando o aparelho tiver na tua mão.'),
+('Ligação sem resposta', 'ligou', 'Oi, {nome}! Aqui é o Mateus, da MD Imports 😊 Te liguei rapidinho pra te ajudar com o aparelho que tu pediu. Quando puder, me responde aqui que eu te passo tudo certinho, tá?'),
+('Ficou de pensar', 'pensar', 'Oi, {nome}, aqui é o Mateus, da MD Imports. Vi que tu ficou de pensar no aparelho e liguei só pra te ajudar: o que pesou mais pra ti, o valor à vista, o parcelamento ou alguma dúvida da loja? Aqui tu tem 1 ano de garantia e só paga quando o aparelho chegar na tua mão, tá?');
