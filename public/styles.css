@@ -522,3 +522,47 @@ a.btn:not(.primary) { color: var(--text); }
 /* aba ativa com brilho suave e entrada dos blocos */
 .tab.on::before { box-shadow: 0 0 10px var(--accent); }
 @media (prefers-reduced-motion: reduce) { .luzes span { animation: none !important; } }
+
+/* ===== Menu verde que encolhe (como no Connect Óticas) ===== */
+.tabbar {
+  background: linear-gradient(165deg, #04241b 0%, #0a4d3b 48%, #129a76 100%);
+  border-top: 1px solid rgba(255, 255, 255, .14);
+}
+.tab { color: rgba(232, 255, 246, .62); }
+.tab.on { color: #fff; }
+.tab.on::before { background: #fff; box-shadow: 0 0 10px rgba(255, 255, 255, .6); }
+.tab .dot { background: #fff; color: #064e3b; }
+.tabbar .pin { display: none; }
+
+@media (min-width: 960px) {
+  .app { --mw: 56px; grid-template-columns: var(--mw) minmax(0, 1fr); }
+  .app.split { grid-template-columns: var(--mw) 390px minmax(0, 1fr); }
+  .app.menu-fixo { --mw: 232px; }
+  /* o menu fica por cima do conteúdo e abre ao passar o mouse, sem empurrar as colunas */
+  .tabbar {
+    position: absolute; top: 0; bottom: 0; left: 0; z-index: 60;
+    width: 56px; padding: 14px 8px; overflow: hidden; gap: 2px;
+    border-top: 0; border-right: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, .25);
+    transition: width .18s ease;
+  }
+  .tabbar:hover, .app.menu-fixo .tabbar { width: 232px; }
+  .tabbar .brand { padding: 2px 0 16px; gap: 10px; min-width: 216px; }
+  .tabbar .brand b { color: #fff; letter-spacing: .02em; }
+  .tabbar .brand small { color: rgba(232, 255, 246, .65); }
+  .tabbar .logo { background: rgba(255, 255, 255, .16); color: #fff; width: 38px; height: 38px; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+  .tabbar .bt, .tabbar .tab span, .tabbar .foot span:last-child { opacity: 0; transition: opacity .15s; white-space: nowrap; }
+  .tabbar:hover .bt, .tabbar:hover .tab span, .app.menu-fixo .tabbar .bt, .app.menu-fixo .tabbar .tab span { opacity: 1; }
+  .tabbar .pin { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: auto; flex: none; color: rgba(232, 255, 246, .7); border: 1px solid rgba(255, 255, 255, .16); border-radius: 6px; opacity: 0; transition: opacity .15s; }
+  .tabbar:hover .pin, .app.menu-fixo .tabbar .pin { opacity: 1; }
+  .tabbar .pin.on { background: rgba(255, 255, 255, .95); color: #064e3b; }
+  .tab { min-width: 216px; height: 40px; padding: 0 11px; color: rgba(232, 255, 246, .75); border-radius: 8px; }
+  .tab:hover { background: rgba(255, 255, 255, .13); color: #fff; }
+  .tab.on { background: rgba(255, 255, 255, .95); color: #064e3b; font-weight: 700; }
+  .tab .dot { margin-left: auto; margin-right: 0; }
+  .tab.on .dot { background: #0a4d3b; color: #fff; }
+  .tabbar .foot { min-width: 216px; border-top: 1px solid rgba(255, 255, 255, .14); color: rgba(232, 255, 246, .65); padding: 10px 6px; }
+}
+@media (min-width: 960px) {
+  .tabbar:hover .foot span:last-child, .app.menu-fixo .tabbar .foot span:last-child { opacity: 1; }
+}

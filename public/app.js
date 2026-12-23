@@ -182,11 +182,14 @@ $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') clos
 const modeTag = (m) => `<span class="tag ${m}">${MODES[m]}</span>`;
 const stageLabel = (id) => esc(stageInfo(id).name);
 
+const PIN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></svg>';
 function tabbar(active) {
   const u = totalUnread();
+  const fixo = localStorage.getItem('connectcell.menu') === '1';
+  $('#app').classList.toggle('menu-fixo', fixo);
   const items = [['painel', 'Painel', ICON.home], ['conversas', 'Atendimento', ICON.chat], ['clientes', 'Clientes', ICON.users], ['vendas', 'Vendas', ICON.cart], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
-  $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div><b>Connect</b><small>${esc(STORE)}</small></div></div>` + items.map(([id, label, icon]) =>
-    `<a class="tab ${active === id || (id === 'conversas' && AT_PAGES.includes(active)) ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span>WhatsApp via Orkesio</div>`;
+  $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div class="bt"><b>Connect</b><small>${esc(STORE)}</small></div><button class="pin ${fixo ? 'on' : ''}" data-menupin="1" title="${fixo ? 'Soltar menu (recolher)' : 'Fixar menu aberto'}" aria-label="Fixar menu">${PIN}</button></div>` + items.map(([id, label, icon]) =>
+    `<a class="tab ${active === id || (id === 'conversas' && AT_PAGES.includes(active)) ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span><span>WhatsApp via Orkesio</span></div>`;
 }
 
 function viewPainel() {
@@ -623,7 +626,7 @@ async function doLogin(pw) {
 
 /* ============ Eventos ============ */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees]');
+  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees]');
   if (!t) return;
   const d = t.dataset;
   if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
@@ -634,6 +637,7 @@ document.addEventListener('click', (e) => {
   else if (d.clis) { ui.cliStage = d.clis; viewClientes(); }
   else if (d.client) clientSheet(d.client);
   else if (d.stage) { const c = byId(d.cid); api(`/conversations/${c.id}/stage`, { method: 'POST', body: { stage: d.stage } }).then(() => { c.stage = d.stage; clientSheet(c.id); ui.sig = ''; refresh(); }).catch((err) => flash('Erro', err.message)); }
+  else if ('menupin' in d) { localStorage.setItem('connectcell.menu', localStorage.getItem('connectcell.menu') === '1' ? '0' : '1'); tabbar(location.hash.split('/')[1] || 'painel'); }
   else if (d.toggle) {
     const k = d.toggle;
     if (k === 'notify') { prefs.notify = !prefs.notify; localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); viewGestao(); }
