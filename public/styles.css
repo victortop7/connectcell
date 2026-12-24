@@ -655,3 +655,12 @@ html { color-scheme: dark; }
 .cimg { background: radial-gradient(circle at 50% 40%, #f7f9f9, #e3e8e8); }
 .cimg, .cimg.vazio { background: transparent; }
 .cimg { padding: 14px 10px 4px; }
+/* logo */
+.logo:has(img) { background: transparent !important; box-shadow: none !important; }
+.logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.tabbar .logo { background: transparent !important; box-shadow: none !important; width: 40px; height: 40px; }
+.tabbar .logo img { width: 34px; height: 34px; }
+.logo-img { display: block; width: 100%; max-width: 280px; height: auto; margin: 0 auto 6px; }
+.empty-detail .logo-img { max-width: 320px; margin-bottom: 14px; }
+.login-box .sub { text-align: center; }
+.app.locked .view > .login-box { max-width: 340px; width: 100%; margin: 0 auto; }

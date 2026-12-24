@@ -190,7 +190,7 @@ function tabbar(active) {
   const fixo = localStorage.getItem('connectcell.menu') === '1';
   $('#app').classList.toggle('menu-fixo', fixo);
   const items = [['painel', 'Painel', ICON.home], ['conversas', 'Atendimento', ICON.chat], ['clientes', 'Clientes', ICON.users], ['vendas', 'Vendas', ICON.cart], ['catalogo', 'Catálogo', ICON.img], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
-  $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div class="bt"><b>Connect</b><small>${esc(STORE)}</small></div><button class="pin ${fixo ? 'on' : ''}" data-menupin="1" title="${fixo ? 'Soltar menu (recolher)' : 'Fixar menu aberto'}" aria-label="Fixar menu">${PIN}</button></div>` + items.map(([id, label, icon]) =>
+  $('#tabbar').innerHTML = `<div class="brand"><span class="logo"><img src="logo-mark.png" alt=""></span><div class="bt"><b>Connect</b><small>${esc(STORE)}</small></div><button class="pin ${fixo ? 'on' : ''}" data-menupin="1" title="${fixo ? 'Soltar menu (recolher)' : 'Fixar menu aberto'}" aria-label="Fixar menu">${PIN}</button></div>` + items.map(([id, label, icon]) =>
     `<a class="tab ${active === id || (id === 'conversas' && AT_PAGES.includes(active)) ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span><span>WhatsApp via Orkesio</span></div>`;
 }
 
@@ -607,7 +607,7 @@ async function doImport() {
 function emptyDetail() {
   const d = $('#detail');
   d.className = 'detail empty-detail';
-  d.innerHTML = '<div><div class="logo big">' + ICON.chat + '</div><b>Selecione uma conversa</b><p>Escolha um cliente na lista para atender ao vivo.</p></div>';
+  d.innerHTML = '<div><img class="logo-img" src="logo-full.png" alt="Connect Cell"><b>Selecione uma conversa</b><p>Escolha um cliente na lista para atender ao vivo.</p></div>';
 }
 
 function route() {
@@ -667,8 +667,7 @@ function showLogin(msg) {
   const v = $('#view');
   v.className = 'view login';
   v.innerHTML = `<form id="login" class="login-box">
-    <div class="logo big">${ICON.chat}</div>
-    <h1>Connect Cell</h1>
+    <img class="logo-img" src="logo-full.png" alt="Connect Cell">
     <p class="sub">Entre com a senha para ver os atendimentos.</p>
     <input id="pw" type="password" autocomplete="current-password" placeholder="Senha" required />
     <button class="btn primary block" type="submit">Entrar</button>
