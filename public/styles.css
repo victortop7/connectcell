@@ -595,3 +595,4 @@ html { color-scheme: dark; }
 .cvar span:last-child { margin-left: auto; color: var(--accent); }
 .sys.etapa { color: var(--text); border-color: var(--border-2); background: rgba(45, 212, 160, .08); }
 .sys.etapa .mono { color: var(--dim); }
+.view.login > .login-box { max-width: 340px; }

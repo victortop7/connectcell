@@ -3,7 +3,7 @@
 /* ============ Utilidades ============ */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtDay = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+const fmtDiaMes = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
 const fmtTime = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const fmtList = (t) => {
   const d = new Date(t), n = new Date();
@@ -272,7 +272,7 @@ function viewConversas() {
 }
 
 function msgHtml(m) {
-  if (m.from === 'sys') return m.type === 'etapa' ? `<div class="sys etapa" data-mid="${m.id}">${esc(m.text)}<span class="mono"> · ${fmtDay(m.t)} ${fmtTime(m.t)}</span></div>` : `<div class="sys">${esc(m.text)}</div>`;
+  if (m.from === 'sys') return m.type === 'etapa' ? `<div class="sys etapa" data-mid="${m.id}">${esc(m.text)}<span class="mono"> · ${fmtDiaMes(m.t)} ${fmtTime(m.t)}</span></div>` : `<div class="sys">${esc(m.text)}</div>`;
   const by = m.from === 'bot' ? '<div class="by">Atendimento automático</div>' : '';
   const content = m.type && m.type !== 'texto' ? mediaHtml(m) : esc(m.text);
   return `<div class="msg ${m.from}" data-mid="${m.id}">${by}${content}<div class="meta">${fmtTime(m.t)}</div></div>`;
