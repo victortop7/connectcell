@@ -471,7 +471,7 @@ export default {
         if (!row) return new Response('não encontrada', { status: 404 });
         const bin = atob(row.data); const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
+        return new Response(bytes, { headers: { 'content-type': row.data.startsWith('UklGR') ? 'image/webp' : row.data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
       }
       if (url.pathname.startsWith('/api/file/') && req.method === 'GET') return await servePublicFile(env, url.pathname.slice('/api/file/'.length));
       if (!isApp(req, env)) return json({ error: 'unauthorized' }, 401);
