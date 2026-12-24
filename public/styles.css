@@ -650,3 +650,5 @@ html { color-scheme: dark; }
   .app:not(.split) .view > .list .row:last-child { border-bottom: 0; }
   .app:not(.split) .view > .search { margin-top: 4px; }
 }
+.cimg { background: #060707; }
+.cimg.vazio { background: rgba(255, 255, 255, .04); }
