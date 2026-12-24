@@ -653,3 +653,5 @@ html { color-scheme: dark; }
 .cimg { background: #060707; }
 .cimg.vazio { background: rgba(255, 255, 255, .04); }
 .cimg { background: radial-gradient(circle at 50% 40%, #f7f9f9, #e3e8e8); }
+.cimg, .cimg.vazio { background: transparent; }
+.cimg { padding: 14px 10px 4px; }
