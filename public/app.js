@@ -16,6 +16,7 @@ const money = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'B
 const rand = (a) => a[Math.floor(Math.random() * a.length)];
 
 const ICON = {
+  img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg>',
   cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L19.5 8H6"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="16.5" cy="19" r="1.3"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg>',
@@ -40,7 +41,7 @@ const auth = { ok: !!localStorage.getItem(PW_KEY) };
 let prefs = { notify: true };
 try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY))); } catch { /* padrão */ }
 const state = { contacts: [], stages: [], tasksDue: 0, nextTasks: {}, week: [0, 0, 0, 0, 0, 0, 0], settings: { default_mode: 'off', promo: true, hours: '' }, loaded: false };
-const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, chatStage: '', prodQuery: '', prodCat: 'todos', products: [], parsed: [], sig: '', busy: false };
+const ui = { chatFilter: 'todas', chatQuery: '', cliStage: 'todos', cliQuery: '', typing: null, chatStage: '', prodQuery: '', prodCat: 'todos', catBrand: '', photos: {}, products: [], parsed: [], sig: '', busy: false };
 
 async function api(path, opts = {}) {
   const r = await fetch('/api' + path, {
@@ -187,7 +188,7 @@ function tabbar(active) {
   const u = totalUnread();
   const fixo = localStorage.getItem('connectcell.menu') === '1';
   $('#app').classList.toggle('menu-fixo', fixo);
-  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Atendimento', ICON.chat], ['clientes', 'Clientes', ICON.users], ['vendas', 'Vendas', ICON.cart], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
+  const items = [['painel', 'Painel', ICON.home], ['conversas', 'Atendimento', ICON.chat], ['clientes', 'Clientes', ICON.users], ['vendas', 'Vendas', ICON.cart], ['catalogo', 'Catálogo', ICON.img], ['precos', 'Preços', ICON.tag], ['gestao', 'Gestão', ICON.gear]];
   $('#tabbar').innerHTML = `<div class="brand"><span class="logo">${ICON.chat}</span><div class="bt"><b>Connect</b><small>${esc(STORE)}</small></div><button class="pin ${fixo ? 'on' : ''}" data-menupin="1" title="${fixo ? 'Soltar menu (recolher)' : 'Fixar menu aberto'}" aria-label="Fixar menu">${PIN}</button></div>` + items.map(([id, label, icon]) =>
     `<a class="tab ${active === id || (id === 'conversas' && AT_PAGES.includes(active)) ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span><span>WhatsApp via Orkesio</span></div>`;
 }
@@ -413,6 +414,74 @@ function paintPrecos(full) {
   else { $('#plist').innerHTML = rows; document.querySelectorAll('[data-pcat]').forEach((b) => b.classList.toggle('on', b.dataset.pcat === ui.prodCat)); }
 }
 
+
+/* ============ Catálogo (foto + memórias + preço por modelo) ============ */
+const pkey = (n) => String(n).toLowerCase().replace(/\s+/g, ' ').trim();
+function repaintProducts() { if (location.hash.startsWith('#/catalogo')) paintCatalogo(true); else paintPrecos(true); }
+async function loadPhotos() { const d = await api('/catalog/photos'); ui.photos = {}; d.photos.forEach((p) => { ui.photos[p.key] = p; }); }
+function viewCatalogo() {
+  $('#view').innerHTML = '<div class="top"><h1>Catálogo</h1><p class="sub">Carregando...</p></div>';
+  Promise.all([loadProducts(), loadPhotos()]).then(() => { if (location.hash.startsWith('#/catalogo')) paintCatalogo(true); }).catch((e) => flash('Erro', e.message));
+}
+function catalogGroups() {
+  const q = ui.prodQuery.trim().toLowerCase(); const map = new Map();
+  ui.products.filter((p) => p.active || ui.catAll).forEach((p) => {
+    if (ui.catBrand && p.brand !== ui.catBrand) return;
+    if (q && !(p.name + ' ' + p.spec + ' ' + p.brand + ' ' + p.colors).toLowerCase().includes(q)) return;
+    const k = pkey(p.name); if (!map.has(k)) map.set(k, { key: k, name: p.name, brand: p.brand, items: [] }); map.get(k).items.push(p);
+  });
+  return [...map.values()];
+}
+function paintCatalogo(full) {
+  const groups = catalogGroups();
+  const brands = [...new Set(ui.products.map((p) => p.brand).filter(Boolean))];
+  const card = (g) => {
+    const ph = ui.photos[g.key];
+    const prices = g.items.filter((i) => i.price > 0).map((i) => i.price);
+    const from = prices.length ? 'a partir de ' + money(Math.min(...prices)) : 'Sem preço';
+    return `<div class="ccard"><button class="cimg ${ph ? '' : 'vazio'}" data-cphoto="${esc(g.name)}">${ph ? `<img loading="lazy" alt="${esc(g.name)}" src="/api/foto/${ph.id}?v=${ph.v}">` : '<span>Adicionar foto</span>'}</button>
+      <div class="cbody"><b class="cname">${esc(g.name)}</b><small class="mono cfrom">${from}</small>
+      <div class="cvars">${g.items.map((i) => `<button class="cvar ${i.active ? '' : 'off'}" data-prod="${i.id}"><span class="mono">${esc(i.spec || 'Padrão')}</span><span class="mono">${i.price > 0 ? money(i.price) : 'Definir'}</span></button>`).join('')}</div>
+      ${g.items.some((i) => i.colors) ? `<small class="ccolors">${esc([...new Set(g.items.flatMap((i) => (i.colors || '').split(',').map((c) => c.trim()).filter(Boolean)))].join(', '))}</small>` : ''}</div></div>`;
+  };
+  const grid = groups.length ? `<div class="cgrid">${groups.map(card).join('')}</div>` : '<div class="empty"><b>Nada encontrado</b><p>Tente outro termo ou marca.</p></div>';
+  const withPhoto = groups.filter((g) => ui.photos[g.key]).length;
+  const html = `<div class="top"><h1>Catálogo</h1><p class="sub">${groups.length} modelos, ${withPhoto} com foto. Toque na foto para trocar e em uma memória para mudar o preço.</p></div>
+    <div class="search"><span class="ic">${ICON.search}</span><input id="q" placeholder="Buscar modelo, marca ou cor" value="${esc(ui.prodQuery)}" autocomplete="off"></div>
+    <div class="chips"><button class="chip ${ui.catBrand ? '' : 'on'}" data-ccat="_todas">Todas</button>${brands.map((b) => `<button class="chip ${ui.catBrand === b ? 'on' : ''}" data-ccat="${esc(b)}">${esc(b)}</button>`).join('')}</div>
+    <div id="plist" class="section">${grid}</div>`;
+  if (full || !$('#plist')) { $('#view').innerHTML = html; const q = $('#q'); if (q && ui.prodQuery) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  else { $('#plist').innerHTML = grid; document.querySelectorAll('[data-ccat]').forEach((b) => b.classList.toggle('on', (b.dataset.ccat === '_todas' && !ui.catBrand) || b.dataset.ccat === ui.catBrand)); }
+}
+function photoSheet(name) {
+  const ph = ui.photos[pkey(name)];
+  openSheet(`<h3>Foto de ${esc(name)}</h3>
+    ${ph ? `<div class="cprev"><img alt="" src="/api/foto/${ph.id}?v=${ph.v}"></div>` : '<p class="meta-line">Este modelo ainda não tem foto.</p>'}
+    <input type="file" id="c-file" accept="image/*" data-cname="${esc(name)}" hidden>
+    <div class="actions"><button class="btn" data-sheet-close>Fechar</button><label class="btn primary" for="c-file" style="cursor:pointer;text-align:center">${ph ? 'Trocar foto' : 'Escolher foto'}</label></div>
+    ${ph ? `<button class="btn danger block" style="margin-top:8px" data-cdel="${esc(name)}">Remover foto</button>` : ''}`);
+}
+async function photoDelete(name) {
+  try { await api('/catalog/photo?name=' + encodeURIComponent(name), { method: 'DELETE' }); await loadPhotos(); closeSheet(); paintCatalogo(true); } catch (e) { flash('Erro', e.message); }
+}
+function shrinkImage(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const m = 640, k = Math.min(1, m / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+    };
+    img.onerror = () => fail(new Error('Não consegui abrir essa imagem'));
+    img.src = url;
+  });
+}
+document.addEventListener('change', async (e) => {
+  const f = e.target; if (!f || f.id !== 'c-file' || !f.files[0]) return;
+  try { flash('Enviando foto', 'Aguarde um instante...'); const data = await shrinkImage(f.files[0]); await api('/catalog/photo', { method: 'POST', body: { name: f.dataset.cname, data } }); await loadPhotos(); closeSheet(); paintCatalogo(true); } catch (err) { flash('Erro', err.message); }
+});
+
 function prodSheet(id) {
   const p = id ? ui.products.find((x) => String(x.id) === String(id)) : { name: '', spec: '', colors: '', price: '', inst10: null, inst12: null, active: 1, brand: '', category: 'celular' };
   const f = state.settings;
@@ -439,13 +508,13 @@ async function prodSave(id) {
   const body = { name, spec: $('#p-spec').value.trim(), brand: $('#p-brand').value.trim() || brandOf(name), colors: $('#p-colors').value.trim(), price, inst10: i10, inst12: i12, category: $('#p-cat').value, active: $('#p-active').value === '1' ? 1 : 0 };
   try {
     if (id === 'new') await api('/products', { method: 'POST', body }); else await api('/products/' + id, { method: 'PUT', body });
-    closeSheet(); await loadProducts(); paintPrecos(true);
+    closeSheet(); await loadProducts(); repaintProducts();
   } catch (e) { flash('Erro', e.message); }
 }
 
 async function prodDelete(id) {
   if (!confirm('Excluir este aparelho da tabela?')) return;
-  try { await api('/products/' + id, { method: 'DELETE' }); closeSheet(); await loadProducts(); paintPrecos(true); } catch (e) { flash('Erro', e.message); }
+  try { await api('/products/' + id, { method: 'DELETE' }); closeSheet(); await loadProducts(); repaintProducts(); } catch (e) { flash('Erro', e.message); }
 }
 
 function adjustSheet() {
@@ -557,7 +626,7 @@ function route() {
   $('#detail').hidden = !split;
   if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
   $('#tabbar').classList.remove('off');
-  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, cliente: viewPerfil, cadastro: viewCadastro, vendas: viewVendas, 'venda-nova': viewVendaNova, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
+  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, cliente: viewPerfil, cadastro: viewCadastro, vendas: viewVendas, 'venda-nova': viewVendaNova, catalogo: viewCatalogo, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
   if (!fn) { location.hash = '#/painel'; return; }
   if (split) { if (id && byId(id)) viewChat(id); else emptyDetail(); }
   tabbar(page === 'cliente' || page === 'cadastro' ? 'clientes' : page === 'venda-nova' ? 'vendas' : page);
@@ -576,14 +645,14 @@ function refresh() {
   const top = $('#view').scrollTop;
   tabbar(page === 'cliente' || page === 'cadastro' ? 'clientes' : page === 'venda-nova' ? 'vendas' : page);
   if (searching) return updateListOnly(page);
-  if (page === 'precos' || page === 'tarefas' || page === 'respostas' || page === 'relatorio') return;
+  if (page === 'precos' || page === 'catalogo' || page === 'tarefas' || page === 'respostas' || page === 'relatorio') return;
   if (page === 'funil') return paintFunil();
   ({ painel: viewPainel, conversas: viewConversas, clientes: viewClientes, gestao: viewGestao }[page] || (() => {}))();
   $('#view').scrollTop = top;
 }
 function updateListOnly(page) {
   const sel = $('#q'); const pos = sel.selectionStart;
-  ({ conversas: viewConversas, clientes: viewClientes, precos: paintPrecos }[page] || (() => {}))();
+  ({ conversas: viewConversas, clientes: viewClientes, precos: paintPrecos, catalogo: paintCatalogo }[page] || (() => {}))();
   const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
 }
 
@@ -626,7 +695,7 @@ async function doLogin(pw) {
 
 /* ============ Eventos ============ */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees]');
+  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-ccat],[data-cphoto],[data-cdel],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees]');
   if (!t) return;
   const d = t.dataset;
   if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
@@ -648,6 +717,9 @@ document.addEventListener('click', (e) => {
   else if ('logout' in d) { localStorage.removeItem(PW_KEY); auth.ok = false; state.contacts = []; ui.sig = ''; showLogin(); }
   else if ('sheetClose' in d) closeSheet();
   else if (d.pcat) { ui.prodCat = d.pcat; paintPrecos(); }
+  else if (d.ccat) { ui.catBrand = d.ccat === '_todas' ? '' : d.ccat; paintCatalogo(); }
+  else if (d.cphoto) photoSheet(d.cphoto);
+  else if (d.cdel) photoDelete(d.cdel);
   else if (d.prod || 'pnew' in d) prodSheet(d.prod || null);
   else if ('padjust' in d) adjustSheet();
   else if ('pimport' in d) importSheet();
@@ -663,7 +735,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'q') {
     const page = location.hash.replace('#/', '').split('/')[0];
-    if (page === 'conversas') ui.chatQuery = e.target.value; else if (page === 'precos') ui.prodQuery = e.target.value; else ui.cliQuery = e.target.value;
+    if (page === 'conversas') ui.chatQuery = e.target.value; else if (page === 'precos' || page === 'catalogo') ui.prodQuery = e.target.value; else ui.cliQuery = e.target.value;
     updateListOnly(page);
   } else if (e.target.id === 'input') {
     const i = e.target; i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight, 120) + 'px';

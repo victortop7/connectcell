@@ -354,6 +354,23 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     }
   }
 
+  if (p === '/api/catalog/photos' && req.method === 'GET') {
+    const r = await env.DB.prepare('SELECT id, name_key, updated_at FROM product_photos').all<{ id: number; name_key: string; updated_at: number }>();
+    return json({ photos: r.results.map((x) => ({ id: x.id, key: x.name_key, v: x.updated_at })) });
+  }
+  if (p === '/api/catalog/photo' && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as { name?: string; data?: string };
+    const key = photoKey(String(b.name || ''));
+    const data = String(b.data || '');
+    if (!key || !/^[A-Za-z0-9+/=]+$/.test(data) || data.length > 700000) return json({ error: 'foto inválida ou grande demais' }, 400);
+    await env.DB.prepare('INSERT INTO product_photos (name_key, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(name_key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(key, data, Date.now()).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/catalog/photo' && req.method === 'DELETE') {
+    await env.DB.prepare('DELETE FROM product_photos WHERE name_key = ?').bind(photoKey(url.searchParams.get('name') || '')).run();
+    return json({ ok: true });
+  }
+
   if (p === '/api/products' && req.method === 'GET') {
     const r = await env.DB.prepare('SELECT * FROM products ORDER BY category, brand, name, price').all<Product>();
     const fees = await feeSettings(env);
@@ -429,6 +446,8 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
   return json({ error: 'not found' }, 404);
 }
 
+const photoKey = (name: string) => name.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 120);
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -443,6 +462,13 @@ export default {
         return await handleN8n(req, env, url);
       }
       // endereço público (com código secreto) de onde o Orkesio baixa o arquivo enviado
+      if (url.pathname.startsWith('/api/foto/') && req.method === 'GET') {
+        const row = await env.DB.prepare('SELECT data FROM product_photos WHERE id = ?').bind(Number(url.pathname.slice(10)) || 0).first<{ data: string }>();
+        if (!row) return new Response('não encontrada', { status: 404 });
+        const bin = atob(row.data); const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
+      }
       if (url.pathname.startsWith('/api/file/') && req.method === 'GET') return await servePublicFile(env, url.pathname.slice('/api/file/'.length));
       if (!isApp(req, env)) return json({ error: 'unauthorized' }, 401);
       return await handleApp(req, env, url);
