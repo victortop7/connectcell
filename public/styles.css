@@ -596,3 +596,57 @@ html { color-scheme: dark; }
 .sys.etapa { color: var(--text); border-color: var(--border-2); background: rgba(45, 212, 160, .08); }
 .sys.etapa .mono { color: var(--dim); }
 .view.login > .login-box { max-width: 340px; }
+
+/* ===== Desktop: conteúdo encostado no menu, margens iguais e letras maiores ===== */
+@media (min-width: 960px) {
+  .app:not(.split) { --gx: 32px; }
+  .app:not(.split) .view > * { max-width: 1320px; margin-left: 0; margin-right: 0; }
+  .app:not(.split) .top,
+  .app:not(.split) .section,
+  .app:not(.split) .toolbar,
+  .app:not(.split) .filters,
+  .app:not(.split) .subtabs,
+  .app:not(.split) .chips { padding-left: var(--gx); padding-right: var(--gx); }
+  .app:not(.split) .kpis { margin-left: 0; margin-right: 0; padding-left: var(--gx); padding-right: var(--gx); }
+  .app:not(.split) .view > .search,
+  .app:not(.split) .view > .group,
+  .app:not(.split) .view > .segment,
+  .app:not(.split) .view > .modebar,
+  .app:not(.split) .view > .card { margin-left: var(--gx); margin-right: var(--gx); width: calc(100% - 2 * var(--gx)); }
+  .app:not(.split) .section > .group,
+  .app:not(.split) .section > .search,
+  .app:not(.split) .section > .segment { margin-left: 0; margin-right: 0; width: 100%; }
+  .app:not(.split) .funnel { width: calc(100% - 2 * var(--gx)); margin-left: var(--gx); }
+  .app:not(.split) .cgrid { padding-left: var(--gx); padding-right: var(--gx); }
+  .app:not(.split) .top { padding-top: 30px; padding-bottom: 12px; }
+  .view > .section, .view > .group { margin-top: 4px; }
+
+  /* letras maiores e mais legíveis */
+  h1 { font-size: 30px; letter-spacing: -0.02em; }
+  .sub { font-size: 14.5px; margin-top: 4px; }
+  .tab { font-size: 14.5px; font-weight: 500; }
+  .row .name { font-size: 15.5px; }
+  .row .preview { font-size: 14px; }
+  .row .time { font-size: 12px; }
+  .setting .t b { font-size: 15px; }
+  .setting .t small { font-size: 13px; }
+  .btn { font-size: 14.5px; }
+  .toolbar .btn, .filters .btn { font-size: 14px; }
+  .chip { font-size: 13px; height: 34px; }
+  .search input { font-size: 15px; }
+  .section-title h2 { font-size: 12.5px; }
+  .kpi .l, .kpis .kpi small { font-size: 12px; }
+  .kpi .v { font-size: 26px; }
+  .kpis .kpi b { font-size: 20px; }
+  .segment button { font-size: 14px; }
+  .meta-line, .lbl { font-size: 13px; }
+}
+/* texto sempre centralizado dentro dos botões */
+.btn, .chip, .toolbar .btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1.1; }
+.btn.block { display: flex; }
+@media (min-width: 960px) {
+  .app:not(.split) .pbtns { padding-left: var(--gx) !important; padding-right: var(--gx) !important; }
+  .app:not(.split) .view > .list { margin: 4px var(--gx) 24px; width: calc(100% - 2 * var(--gx)); border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+  .app:not(.split) .view > .list .row:last-child { border-bottom: 0; }
+  .app:not(.split) .view > .search { margin-top: 4px; }
+}
