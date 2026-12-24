@@ -535,10 +535,10 @@ a.btn:not(.primary) { color: var(--text); }
 .tabbar .pin { display: none; }
 
 @media (min-width: 960px) {
-  .app { --mw: 56px; grid-template-columns: var(--mw) minmax(0, 1fr); }
+  .app { --mw: 56px; grid-template-columns: var(--mw) minmax(0, 1fr); transition: grid-template-columns .18s ease; }
   .app.split { grid-template-columns: var(--mw) 390px minmax(0, 1fr); }
-  .app.menu-fixo { --mw: 232px; }
-  /* o menu fica por cima do conteúdo e abre ao passar o mouse, sem empurrar as colunas */
+  .app.menu-fixo, .app:has(.tabbar:hover) { --mw: 232px; }
+  /* o menu abre ao passar o mouse e empurra o conteúdo para o lado */
   .tabbar {
     position: absolute; top: 0; bottom: 0; left: 0; z-index: 60;
     width: 56px; padding: 14px 8px; overflow: hidden; gap: 2px;
@@ -567,12 +567,7 @@ a.btn:not(.primary) { color: var(--text); }
   .tabbar:hover .foot span:last-child, .app.menu-fixo .tabbar .foot span:last-child { opacity: 1; }
 }
 
-/* ===== Barras de rolagem escuras e finas (combinam com o vidro) ===== */
+/* ===== Barras de rolagem: finas, escuras e só aparecem ao passar o mouse ===== */
 html { color-scheme: dark; }
-* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-*::-webkit-scrollbar-thumb:hover { background: rgba(45, 212, 160, .55); border: 2px solid transparent; background-clip: padding-box; }
-*::-webkit-scrollbar-corner { background: transparent; }
-.chips::-webkit-scrollbar, .tabbar::-webkit-scrollbar { display: none; }
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover { scrollbar-color: rgba(255, 255, 255, .22) transparent; }
