@@ -593,3 +593,5 @@ html { color-scheme: dark; }
 .cgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); align-items: start; }
 .cvar { flex-wrap: wrap; align-items: baseline; }
 .cvar span:last-child { margin-left: auto; color: var(--accent); }
+.sys.etapa { color: var(--text); border-color: var(--border-2); background: rgba(45, 212, 160, .08); }
+.sys.etapa .mono { color: var(--dim); }

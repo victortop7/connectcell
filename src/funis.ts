@@ -36,6 +36,15 @@ async function stageOf(env: Env, key: string) {
   return env.DB.prepare('SELECT key, funnel, pos, wait_hours, auto_send FROM stages WHERE key = ?').bind(key).first<Stage>();
 }
 
+/* Histórico: aviso no chat com a mudança de etapa (a hora aparece na própria conversa) */
+export async function logStage(env: Env, phone: string, fromKey: string, toKey: string, now: number, why = '') {
+  if (fromKey === toKey) return;
+  const names = await env.DB.prepare('SELECT key, name FROM stages WHERE key IN (?, ?)').bind(fromKey, toKey).all<{ key: string; name: string }>();
+  const nm = (k: string) => names.results.find((x) => x.key === k)?.name ?? k;
+  await env.DB.prepare("INSERT INTO messages (phone, sender, body, ext_id, created_at, type, file_name, file_id) VALUES (?, 'sys', ?, NULL, ?, 'etapa', '', NULL)")
+    .bind(phone, 'Etapa: ' + nm(fromKey) + ' → ' + nm(toKey) + (why ? ' (' + why + ')' : ''), now).run();
+}
+
 /* Toda mudança de etapa passa por aqui */
 export async function setStage(env: Env, phone: string, key: string, now: number) {
   const c = await env.DB.prepare('SELECT stage, prev_stage FROM contacts WHERE phone = ?').bind(phone).first<{ stage: string; prev_stage: string }>();
@@ -48,6 +57,7 @@ export async function setStage(env: Env, phone: string, key: string, now: number
   await env.DB.prepare(
     "UPDATE contacts SET stage = ?, stage_since = ?, prev_stage = ?, fu_sent_at = NULL, fu_auto_at = ?, quote_at = CASE WHEN ? = 'orcamento' THEN ? ELSE quote_at END WHERE phone = ?",
   ).bind(key, now, prev, auto, key, now, phone).run();
+  await logStage(env, phone, c.stage, key, now);
 }
 
 /* Mensagem nova: cliente respondeu, ou a loja mandou a mensagem da etapa */

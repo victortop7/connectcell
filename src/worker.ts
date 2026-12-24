@@ -1,5 +1,5 @@
 import { handleCrm, listStages, stageExists } from './crm';
-import { setStage, onMessage, advanceFunnels, autoQueue, enterFlowUp } from './funis';
+import { setStage, logStage, onMessage, advanceFunnels, autoQueue, enterFlowUp } from './funis';
 import { loadFees, saveFees, parcela, handlePerfil } from './perfil';
 import { handleUpload, servePublicFile, sendFile, mediaLink, typeOf, LABEL } from './midia';
 export interface Env {
@@ -121,7 +121,9 @@ async function afterSend(env: Env, phone: string, mode: string, text: string, ex
   }
   await addMessage(env, phone, 'me', text, extId, now + 1, media);
   await onMessage(env, phone, false, now + 1);
+  const was = await env.DB.prepare('SELECT stage FROM contacts WHERE phone = ?').bind(phone).first<{ stage: string }>();
   await env.DB.prepare("UPDATE contacts SET last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now + 1, phone).run();
+  if (was?.stage === 'novo') await logStage(env, phone, 'novo', 'atendimento', now + 1, 'atendente respondeu');
 }
 
 async function readBody(req: Request): Promise<Record<string, any>> {
@@ -131,7 +133,7 @@ async function readBody(req: Request): Promise<Record<string, any>> {
 async function listConversations(env: Env) {
   const contacts = await env.DB.prepare('SELECT * FROM contacts ORDER BY last_at DESC LIMIT 300').all();
   const last = await env.DB.prepare(
-    'SELECT m.phone, m.sender, m.body, m.created_at FROM messages m JOIN (SELECT phone, MAX(id) AS id FROM messages GROUP BY phone) x ON x.id = m.id',
+    'SELECT m.phone, m.sender, m.body, m.created_at FROM messages m JOIN (SELECT phone, MAX(id) AS id FROM messages WHERE sender != \'sys\' GROUP BY phone) x ON x.id = m.id',
   ).all<{ phone: string; sender: string; body: string; created_at: number }>();
   const lastBy = new Map(last.results.map((m) => [m.phone, m]));
   const dayMs = 86400000;
@@ -186,7 +188,9 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
     if (added) {
       if (from !== 'sys') await onMessage(env, phone, from === 'c', now);
       if (from === 'c') {
+        const was = hadReply ? await env.DB.prepare('SELECT stage FROM contacts WHERE phone = ?').bind(phone).first<{ stage: string }>() : null;
         await env.DB.prepare("UPDATE contacts SET status = 'aberto', unread = unread + 1, last_at = ?, stage = CASE WHEN stage = 'novo' AND ? = 1 THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now, hadReply ? 1 : 0, phone).run();
+        if (was?.stage === 'novo') await logStage(env, phone, 'novo', 'atendimento', now, 'cliente respondeu');
       } else {
         await env.DB.prepare('UPDATE contacts SET last_at = ? WHERE phone = ?').bind(now, phone).run();
       }
