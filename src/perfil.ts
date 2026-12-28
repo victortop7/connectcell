@@ -112,8 +112,18 @@ export async function handlePerfil(req: Request, env: Env, url: URL): Promise<Re
     const total = round2(price * (1 + fee / 100)); // a taxa é sempre do cliente
     if (!(await env.DB.prepare('SELECT 1 AS x FROM contacts WHERE phone = ?').bind(phone).first())) return json({ error: 'Cliente não encontrado' }, 404);
     const now = Date.now();
+    // data da venda (AAAA-MM-DD, horário de Fortaleza): vazia ou hoje = agora; passada = meio-dia daquele dia
+    let soldAt = now;
+    const dateStr = str(b.date, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const t = Date.parse(dateStr + 'T12:00:00-03:00');
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date(now));
+      if (!Number.isFinite(t)) return json({ error: 'Data da venda inválida' }, 400);
+      if (dateStr > today) return json({ error: 'A data da venda não pode ser no futuro' }, 400);
+      if (dateStr < today) soldAt = t;
+    }
     await env.DB.prepare('INSERT INTO sales (phone, product_id, item, price, method, installments, fee_pct, total, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(phone, Number(b.product_id) || null, item, round2(price), method2, inst, fee, total, str(b.notes, 500), now).run();
+      .bind(phone, Number(b.product_id) || null, item, round2(price), method2, inst, fee, total, str(b.notes, 500), soldAt).run();
     // venda registrada: o valor do lead passa a ser o total vendido e ele vai para Fechado
     await env.DB.prepare('UPDATE contacts SET value = (SELECT COALESCE(SUM(total), 0) FROM sales WHERE phone = ?) WHERE phone = ?').bind(phone, phone).run();
     await setStage(env, phone, 'fechado', now);

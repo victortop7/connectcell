@@ -62,6 +62,7 @@ function comprasHtml(sales) {
 }
 
 /* ---------- Página: nova venda ---------- */
+const hojeISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date());
 const clientLabel = (c) => `${c.rawName || 'Sem nome'} · ${fmtPhone(c.raw)}`;
 const clientByLabel = (label) => state.contacts.find((c) => clientLabel(c).toLowerCase() === String(label).trim().toLowerCase());
 
@@ -83,6 +84,7 @@ async function viewVendaNova() {
       <select class="inp" id="s-method">${Object.entries(PAY).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
       <div id="s-instwrap" hidden><label class="lbl">Parcelas</label><select class="inp" id="s-inst">${Array.from({ length: 17 }, (_, i) => i + 2).map((n) => `<option value="${n}">${n}x</option>`).join('')}</select></div>
       <div class="meta-line" id="s-preview"></div>
+      <label class="lbl">Data da venda</label><input class="inp mono" id="s-date" type="date" value="${hojeISO()}" max="${hojeISO()}">
       <label class="lbl">Observação</label><input class="inp" id="s-notes" placeholder="Opcional">
       <div class="actions"><a class="btn" href="#/vendas" style="text-decoration:none">Cancelar</a><button class="btn primary" data-sale-save>Salvar venda</button></div>
     </div>`;
@@ -131,7 +133,7 @@ async function saleSave() {
   if (!item) return flash('Falta o aparelho', 'Escolha ou escreva o aparelho vendido.');
   const method = $('#s-method').value;
   try {
-    await api(`/clients/${c.raw}/sales`, { method: 'POST', body: { item, product_id: (productByLabel(item) || {}).id, price, method, installments: method === 'cartao_parcelado' ? Number($('#s-inst').value) : 1, notes: $('#s-notes').value } });
+    await api(`/clients/${c.raw}/sales`, { method: 'POST', body: { item, product_id: (productByLabel(item) || {}).id, price, method, installments: method === 'cartao_parcelado' ? Number($('#s-inst').value) : 1, date: $('#s-date').value || hojeISO(), notes: $('#s-notes').value } });
     await loadList(); location.hash = '#/vendas';
   } catch (e) { flash('Não salvou', e.message); }
 }
