@@ -46,7 +46,7 @@ export async function logStage(env: Env, phone: string, fromKey: string, toKey: 
 }
 
 /* Toda mudança de etapa passa por aqui */
-export async function setStage(env: Env, phone: string, key: string, now: number) {
+export async function setStage(env: Env, phone: string, key: string, now: number, why = '') {
   const c = await env.DB.prepare('SELECT stage, prev_stage FROM contacts WHERE phone = ?').bind(phone).first<{ stage: string; prev_stage: string }>();
   if (!c || c.stage === key) return;
   const to = await stageOf(env, key);
@@ -57,7 +57,7 @@ export async function setStage(env: Env, phone: string, key: string, now: number
   await env.DB.prepare(
     "UPDATE contacts SET stage = ?, stage_since = ?, prev_stage = ?, fu_sent_at = NULL, fu_auto_at = ?, quote_at = CASE WHEN ? = 'orcamento' THEN ? ELSE quote_at END WHERE phone = ?",
   ).bind(key, now, prev, auto, key, now, phone).run();
-  await logStage(env, phone, c.stage, key, now);
+  await logStage(env, phone, c.stage, key, now, why);
 }
 
 /* Mensagem nova: cliente respondeu, ou a loja mandou a mensagem da etapa */

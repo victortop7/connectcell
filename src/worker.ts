@@ -1,6 +1,7 @@
 import { handleCrm, listStages, stageExists } from './crm';
 import { setStage, logStage, onMessage, advanceFunnels, autoQueue, enterFlowUp } from './funis';
 import { loadFees, saveFees, parcela, handlePerfil } from './perfil';
+import { organizeStage, organizeBacklog, iaReady, runBg, setCtx } from './ia-etapas';
 import { handleUpload, servePublicFile, sendFile, mediaLink, typeOf, LABEL } from './midia';
 export interface Env {
   DB: D1Database;
@@ -8,6 +9,7 @@ export interface Env {
   APP_PASSWORD: string; // senha do app (secret)
   N8N_KEY: string; // chave que o n8n usa para falar com o Connect Cell (secret)
   N8N_SEND_URL: string; // webhook do n8n que envia mensagens pelo WhatsApp
+  ANTHROPIC_API_KEY?: string; // chave da Anthropic para a IA que organiza as etapas (secret, opcional)
 }
 
 const MODES = ['auto', 'human', 'off'];
@@ -124,6 +126,7 @@ async function afterSend(env: Env, phone: string, mode: string, text: string, ex
   const was = await env.DB.prepare('SELECT stage FROM contacts WHERE phone = ?').bind(phone).first<{ stage: string }>();
   await env.DB.prepare("UPDATE contacts SET last_at = ?, stage = CASE WHEN stage = 'novo' THEN 'atendimento' ELSE stage END WHERE phone = ?").bind(now + 1, phone).run();
   if (was?.stage === 'novo') await logStage(env, phone, 'novo', 'atendimento', now + 1, 'atendente respondeu');
+  runBg(organizeStage(env, phone));
 }
 
 async function readBody(req: Request): Promise<Record<string, any>> {
@@ -153,6 +156,7 @@ async function listConversations(env: Env) {
     settings: {
       default_mode: await getSetting(env, 'default_mode', 'off'),
       promo: (await getSetting(env, 'promo', '1')) === '1',
+      ia_etapas: await iaReady(env),
       ad_triggers: await getSetting(env, 'ad_triggers', AD_DEFAULT),
       hours: await getSetting(env, 'hours', '09:00 às 19:00'),
       fee10_pct: await getSetting(env, 'fee10_pct', ''),
@@ -194,6 +198,7 @@ async function handleN8n(req: Request, env: Env, url: URL): Promise<Response> {
       } else {
         await env.DB.prepare('UPDATE contacts SET last_at = ? WHERE phone = ?').bind(now, phone).run();
       }
+      if (from !== 'sys') runBg(organizeStage(env, phone));
     }
     const c = await env.DB.prepare('SELECT phone, name, brand, item, stage, mode, created_at, origin FROM contacts WHERE phone = ?').bind(phone).first<any>();
     const hours = await getSetting(env, 'hours', '09:00 às 19:00');
@@ -430,6 +435,11 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     }
   }
 
+  if (p === '/api/ia/organizar' && req.method === 'POST') {
+    if (!env.ANTHROPIC_API_KEY) return json({ error: 'Falta a chave da Anthropic (ANTHROPIC_API_KEY) no Cloudflare' }, 400);
+    return json(await organizeBacklog(env));
+  }
+
   if (p === '/api/settings' && req.method === 'POST') {
     const b = await readBody(req);
     if (b.default_mode === 'auto' || b.default_mode === 'off') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('default_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.default_mode).run();
@@ -444,6 +454,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
         await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v).run();
       }
     }
+    if (typeof b.ia_etapas === 'boolean') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('ia_etapas', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.ia_etapas ? '1' : '0').run();
     if (typeof b.promo === 'boolean') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('promo', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.promo ? '1' : '0').run();
     return json({ ok: true });
   }
@@ -453,7 +464,8 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
 const photoKey = (name: string) => name.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 120);
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    setCtx(ctx);
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {

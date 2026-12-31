@@ -444,6 +444,11 @@ function viewClientes() {
         </div></button>`).join('') : '<div class="empty">Nenhum cliente neste filtro.</div>'}</div>`;
 }
 
+function iaSmall(ia) {
+  if (ia && !ia.key) return 'A chave da Anthropic ainda não foi colocada no Cloudflare. Sem ela a IA não funciona.';
+  return 'A IA lê as conversas e move o cliente de etapa sozinha (orçamento enviado, negociação, perdido). Ela não responde ao cliente e nunca marca venda ganha.';
+}
+
 function viewGestao() {
   const s = state.settings;
   const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-toggle="${k}" role="switch" aria-checked="${on}" aria-label="Alternar"></button>`;
@@ -453,6 +458,8 @@ function viewGestao() {
     <div class="group card">
       <div class="setting"><div class="t"><b>IA responde novos contatos</b><small>Desligado: um contato novo fica sem resposta automática até você ligar o modo Automático na conversa. Recomendado durante os testes.</small></div>${sw('default_mode', s.default_mode === 'auto')}</div>
       <div class="setting"><div class="t"><b>Promoções ativas</b><small>A IA divulga as ofertas da semana</small></div>${sw('promo', s.promo)}</div>
+      <div class="setting"><div class="t"><b>IA organiza as etapas</b><small>${iaSmall(s.ia_etapas)}</small></div>${sw('ia_etapas', !!(s.ia_etapas && s.ia_etapas.on))}</div>
+      ${s.ia_etapas && s.ia_etapas.on && s.ia_etapas.key ? '<div class="setting"><div class="t"><b>Organizar conversas existentes</b><small id="ia-res">A IA lê as conversas que ainda não passaram por ela, 8 por vez.</small></div><button class="btn" data-iarun="1">Organizar agora</button></div>' : ''}
       <div class="setting"><div class="t"><b>Avisos de mensagem</b><small>Mostrar aviso quando chegar cliente (neste aparelho)</small></div>${sw('notify', prefs.notify)}</div>
     </div>
     <div class="section"><div class="section-title"><h2>Saudação de anúncio</h2></div></div>
@@ -793,10 +800,14 @@ async function doLogin(pw) {
 
 /* ============ Eventos ============ */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-ccat],[data-cphoto],[data-cdel],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees],[data-dper]');
+  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-ccat],[data-cphoto],[data-cdel],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees],[data-dper],[data-iarun]');
   if (!t) return;
   const d = t.dataset;
-  if (d.dper) { dash.per = d.dper; dash.data = null; dash.key = ''; viewPainel(); }
+  if ('iarun' in d) {
+    const el = $('#ia-res'); t.disabled = true; if (el) el.textContent = 'Lendo as conversas...';
+    api('/ia/organizar', { method: 'POST' }).then((r) => { if (el) el.textContent = `${r.checked} lida${r.checked === 1 ? '' : 's'}, ${r.moved} mudou de etapa${r.failed ? ', ' + r.failed + ' deram erro' : ''}. ${r.left ? 'Faltam ' + r.left + ': clique de novo.' : 'Todas organizadas.'}`; t.disabled = false; return loadList(); }).then(() => { ui.sig = ''; }).catch((err) => { t.disabled = false; if (el) el.textContent = ''; flash('Erro', err.message); });
+  }
+  else if (d.dper) { dash.per = d.dper; dash.data = null; dash.key = ''; viewPainel(); }
   else if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
   else if ('back' in d) { location.hash = '#/conversas'; }
   else if (d.mode) { const c = byId(openId()); if (c) setMode(c, d.mode); }
@@ -810,6 +821,7 @@ document.addEventListener('click', (e) => {
     const k = d.toggle;
     if (k === 'notify') { prefs.notify = !prefs.notify; localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); viewGestao(); }
     else if (k === 'default_mode') api('/settings', { method: 'POST', body: { default_mode: state.settings.default_mode === 'auto' ? 'off' : 'auto' } }).then(loadList).then(viewGestao).catch((err) => flash('Erro', err.message));
+    else if (k === 'ia_etapas') { const ia = state.settings.ia_etapas || {}; api('/settings', { method: 'POST', body: { ia_etapas: !ia.on } }).then(loadList).then(viewGestao).catch((err) => flash('Erro', err.message)); }
     else if (k === 'promo') api('/settings', { method: 'POST', body: { promo: !state.settings.promo } }).then(loadList).then(viewGestao).catch((err) => flash('Erro', err.message));
   }
   else if ('adsave' in d) { const v = $('#ad-triggers').value; api('/settings', { method: 'POST', body: { ad_triggers: v } }).then(loadList).then(() => { viewGestao(); flash('Salvo', 'Frases do anúncio atualizadas'); }).catch((err) => flash('Erro', err.message)); }
