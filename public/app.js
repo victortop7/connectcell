@@ -372,7 +372,8 @@ function viewConversas() {
 function msgHtml(m) {
   if (m.from === 'sys') return m.type === 'etapa' ? `<div class="sys etapa" data-mid="${m.id}">${esc(m.text)}<span class="mono"> · ${fmtDiaMes(m.t)} ${fmtTime(m.t)}</span></div>` : `<div class="sys">${esc(m.text)}</div>`;
   const by = m.from === 'bot' ? '<div class="by">Atendimento automático</div>' : '';
-  const content = m.type && m.type !== 'texto' ? mediaHtml(m) : esc(m.text);
+  const mark = m.type && m.type !== 'texto' ? '' : markerLabel(m.text);
+  const content = m.type && m.type !== 'texto' ? mediaHtml(m) : mark ? `<span class="m-marker">${esc(mark)}</span>` : esc(m.text);
   return `<div class="msg ${m.from}" data-mid="${m.id}">${by}${content}<div class="meta">${fmtDiaMes(m.t)} · ${fmtTime(m.t)}</div></div>`;
 }
 function typingHtml(c) {

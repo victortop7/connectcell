@@ -3,6 +3,12 @@
 const MEDIA_LABEL = { imagem: 'Foto', video: 'Vídeo', audio: 'Áudio', documento: 'Documento' };
 const MEDIA_OPEN = { imagem: 'Ver foto', video: 'Ver vídeo', audio: 'Ouvir áudio', documento: 'Abrir documento' };
 const mediaUrls = new Map(); // id da mensagem -> link já pedido
+/* mensagens do WhatsApp que não são arquivo (catálogo, pedido...): mostra um nome claro em vez de [ProductMessage] */
+const MARKERS = { ProductMessage: 'Produto do catálogo', OrderMessage: 'Pedido', ListMessage: 'Lista de opções', ListResponseMessage: 'Resposta da lista', ButtonsMessage: 'Mensagem com botões', ButtonsResponseMessage: 'Resposta de botão', TemplateButtonReplyMessage: 'Resposta de botão', TemplateMessage: 'Mensagem modelo', LocationMessage: 'Localização', LiveLocationMessage: 'Localização ao vivo', ContactMessage: 'Contato', ContactsArrayMessage: 'Contatos', PollCreationMessage: 'Enquete', ReactionMessage: 'Reação', InteractiveMessage: 'Mensagem interativa', ProtocolMessage: 'Mensagem do sistema' };
+function markerLabel(text) { const m = /^\[(\w+)\]$/.exec(text || ''); return m ? (MARKERS[m[1]] || (/Message$/.test(m[1]) ? 'Mensagem sem texto (' + m[1].replace(/Message$/, '') + ')' : '')) : ''; }
+const loadQueue = []; let loading = 0;
+function pumpQueue() { while (loading < 2 && loadQueue.length) { const b = loadQueue.shift(); if (!b.isConnected || b.disabled) continue; loading++; loadMedia(b, true).finally(() => { loading--; pumpQueue(); }); } }
+const photoObserver = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { photoObserver.unobserve(e.target); loadQueue.push(e.target); } pumpQueue(); }, { root: null, rootMargin: '200px' }) : null;
 
 const mic = { rec: null, chunks: [], cancel: false, secs: 0, timer: null, chat: null };
 const attach = { file: null, chat: null, preview: '' };
@@ -34,13 +40,16 @@ function syncMessages(box, c) {
     const el = tpl.content.firstElementChild;
     el.dataset.mid = m.id;
     box.appendChild(el);
+    // fotos abrem sozinhas quando aparecem na tela (no máximo 2 pedidos ao mesmo tempo)
+    const ph = el.querySelector('.m-load[data-mtype="imagem"]');
+    if (ph && photoObserver) photoObserver.observe(ph);
   }
   box.insertAdjacentHTML('beforeend', typingHtml(c));
 }
 
 function playerHtml(type, url, name, autoplay) {
   const u = esc(url);
-  if (type === 'imagem') return `<a href="${u}" target="_blank" rel="noopener"><img class="m-img" src="${u}" alt="Foto" /></a>`;
+  if (type === 'imagem') return `<img class="m-img" src="${u}" alt="Foto" data-zoom="${u}" />`;
   if (type === 'audio') return `<audio class="m-audio" controls preload="metadata" src="${u}" ${autoplay ? 'autoplay' : ''}></audio>`;
   if (type === 'video') return `<video class="m-video" controls preload="metadata" playsinline src="${u}"></video>`;
   return `<a class="m-doc" href="${u}" target="_blank" rel="noopener">Abrir ${esc(name || 'documento')}</a>`;
@@ -58,7 +67,7 @@ function mediaHtml(m) {
   return `<div class="m-media">${inner}</div>${text ? `<div>${esc(text)}</div>` : ''}`;
 }
 
-async function loadMedia(btn) {
+async function loadMedia(btn, quiet) {
   const id = Number(btn.dataset.media);
   btn.disabled = true;
   const label = btn.innerHTML;
@@ -71,8 +80,8 @@ async function loadMedia(btn) {
     if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight;
   } catch (e) {
     btn.disabled = false;
-    btn.innerHTML = label;
-    flash('Não abriu', e.message);
+    btn.innerHTML = quiet ? 'Foto indisponível. Toque para tentar de novo' : label;
+    if (!quiet) flash('Não abriu', e.message);
   }
 }
 
@@ -195,6 +204,8 @@ async function sendAttach(btn) {
 }
 
 document.addEventListener('click', (e) => {
+  const z = e.target.closest('[data-zoom]');
+  if (z) { openZoom(z.dataset.zoom); return; }
   const t = e.target.closest('[data-media],[data-attach],[data-mic],[data-rec-cancel],[data-rec-send],[data-file-cancel],[data-file-send]');
   if (!t) return;
   const d = t.dataset;
@@ -206,6 +217,17 @@ document.addEventListener('click', (e) => {
   else if ('fileCancel' in d) clearAttach();
   else if ('fileSend' in d) sendAttach(t);
 });
+/* foto em tela cheia */
+function openZoom(url) {
+  const o = document.createElement('div');
+  o.className = 'zoom';
+  o.innerHTML = `<img src="${esc(url)}" alt="Foto" /><a class="zoom-open" href="${esc(url)}" target="_blank" rel="noopener">Abrir em outra aba</a><button type="button" class="zoom-x" aria-label="Fechar">Fechar</button>`;
+  const close = () => { o.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+  o.addEventListener('click', (ev) => { if (!ev.target.closest('.zoom-open')) close(); });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(o);
+}
 document.addEventListener('change', (e) => { if (e.target.id === 'filein') pickFile(e.target.files[0]); });
 // trocar de conversa ou de tela descarta a gravação e solta o microfone
 window.addEventListener('hashchange', () => { stopRec(true); clearAttach(); });
