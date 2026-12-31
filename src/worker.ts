@@ -324,6 +324,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
       const b = await readBody(req);
       if (!(await stageExists(env, b.stage))) return json({ error: 'etapa inválida' }, 400);
       await setStage(env, phone, b.stage, now);
+      await env.DB.prepare('UPDATE contacts SET ia_lock = 1 WHERE phone = ?').bind(phone).run(); // a equipe mexeu: a IA deixa esta conversa em paz
       return json({ ok: true });
     }
     if (action === 'send' && req.method === 'POST') {
@@ -435,6 +436,12 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     }
   }
 
+  const iaOne = p.match(/^\/api\/ia\/classificar\/(\d+)$/);
+  if (iaOne && req.method === 'POST') {
+    if (!env.ANTHROPIC_API_KEY) return json({ error: 'Falta a chave da Anthropic (ANTHROPIC_API_KEY) no Cloudflare' }, 400);
+    const to = await organizeStage(env, iaOne[1], { force: true, ignoreLock: true });
+    return json({ ok: true, moved: to });
+  }
   if (p === '/api/ia/organizar' && req.method === 'POST') {
     if (!env.ANTHROPIC_API_KEY) return json({ error: 'Falta a chave da Anthropic (ANTHROPIC_API_KEY) no Cloudflare' }, 400);
     return json(await organizeBacklog(env));

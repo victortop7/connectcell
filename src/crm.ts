@@ -38,6 +38,7 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     if ('priority' in b && ['baixa', 'normal', 'alta'].includes(b.priority)) add('priority', b.priority);
     if ('origin' in b && ORIGINS.includes(b.origin)) add('origin', b.origin);
     if ('status' in b && ['aberto', 'resolvido'].includes(b.status)) add('status', b.status);
+    if ('ia_lock' in b) add('ia_lock', b.ia_lock ? 1 : 0);
     if (!set.length) return json({ error: 'nada para alterar' }, 400);
     await env.DB.prepare(`UPDATE contacts SET ${set.join(', ')} WHERE phone = ?`).bind(...val, m[1]).run();
     return json({ ok: true });

@@ -149,6 +149,92 @@ async function reactivationSave() {
   } catch (e) { flash('Erro', e.message); }
 }
 
+
+/* ---------- Cartão do lead: "Dados do contato" fixo ao lado da conversa (computador) ---------- */
+const lcBuys = {};
+const leadSig = (c) => JSON.stringify([c.stage, c.status, c.iaLock, c.priority, c.origin, c.value, c.rawName, c.item, c.tags, c.notes, c.stageSince, state.settings.ia_etapas]);
+function leadCardHtml(c) {
+  const ia = state.settings.ia_etapas || {};
+  const since = c.stageSince ? 'Há ' + fmtDur(Date.now() - c.stageSince) + ' nesta etapa' : '';
+  const iaBox = ia.on && ia.key && c.stage !== 'fechado' ? `<div class="lc-ia"><p>${c.iaLock ? 'Movido pela equipe. A IA não muda mais a etapa desta conversa.' : 'A IA organiza a etapa desta conversa.'}</p><div class="lc-btns"><button class="btn" data-lc-classify>Classificar agora</button>${c.iaLock ? '<button class="btn" data-lc-unlock>Devolver para a IA</button>' : ''}</div></div>` : '';
+  return `
+    <div class="lc-head"><h3>Dados do contato</h3><span class="lc-saved" id="lc-saved"></span></div>
+    <label class="lbl">Nome no atendimento</label><input class="inp" data-lcf="name" value="${esc(c.rawName)}" placeholder="Como o cliente se chama">
+    <div class="meta-line mono" style="margin:4px 0 0">${esc(c.phone)}</div>
+    <label class="lbl">Aparelho de interesse</label><input class="inp" data-lcf="item" value="${esc(c.item)}" placeholder="Ex: Redmi Note 17 256GB">
+    <label class="lbl">Etapa do funil</label><select class="inp" data-lcf="stage">${stagesList().map((s) => opt(s.key, stageName(s), c.stage)).join('')}</select>
+    ${since ? `<div class="meta-line" style="margin:4px 0 0">${since}</div>` : ''}
+    ${iaBox}
+    <div class="two"><div><label class="lbl">Situação</label><select class="inp" data-lcf="status">${opt('aberto', 'Aberto', c.status)}${opt('resolvido', 'Resolvido', c.status)}</select></div><div><label class="lbl">Origem do lead</label><select class="inp" data-lcf="origin">${Object.entries(ORIGINS).map(([k, v]) => opt(k, v[0], c.origin)).join('')}</select></div></div>
+    <div class="two"><div><label class="lbl">Prioridade</label><select class="inp" data-lcf="priority">${Object.entries(PRIOS).map(([k, v]) => opt(k, v, c.priority)).join('')}</select></div><div><label class="lbl">Valor (R$)</label><input class="inp mono" data-lcf="value" inputmode="decimal" value="${c.value ? c.value.toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></div></div>
+    <label class="lbl">Compras e interesses</label><div class="meta-line lc-buys" id="lc-buys" style="margin:2px 0 0">Carregando...</div>
+    <label class="lbl">Etiquetas (separe por vírgula)</label><input class="inp" data-lcf="tags" value="${esc(c.tags)}" placeholder="retorno, indicação">
+    <label class="lbl">Anotações da equipe</label><textarea class="inp" data-lcf="notes" rows="4" placeholder="O que o cliente procura, objeções, próximos passos">${esc(c.notes)}</textarea>
+    <div class="lc-btns" style="margin-top:12px"><button class="btn" data-task-new="${c.id}">Criar tarefa</button><button class="btn" data-profile="${c.id}">Ver perfil</button><a class="btn primary" href="#/venda-nova/${c.id}" style="text-decoration:none">Registrar venda</a></div>`;
+}
+function loadLeadBuys(c) {
+  const put = (t) => { const el = $('#lc-buys'); if (el && $('#leadcard').dataset.id === c.id) el.innerHTML = t; };
+  const show = (d) => {
+    const n = d.sales.length, tot = d.sales.reduce((s, x) => s + x.total, 0);
+    put((n ? `<b>${n} compra${n === 1 ? '' : 's'}</b> · ${money(tot)} (última em ${fmtDiaMes(d.sales[0].created_at)})` : 'Nenhuma compra ainda.') + (d.interests.length ? '<br>Interesse: ' + d.interests.slice(0, 4).map((i) => esc(i.label)).join(', ') : ''));
+  };
+  const hit = lcBuys[c.id];
+  if (hit && Date.now() - hit.at < 30000) return show(hit.d);
+  api('/clients/' + c.id).then((d) => { lcBuys[c.id] = { at: Date.now(), d }; show(d); }).catch(() => put('Não foi possível carregar.'));
+}
+function syncLeadCard(c) {
+  const box = $('#leadcard');
+  if (!box) return;
+  const sig = leadSig(c);
+  if (box.dataset.sig === sig && box.dataset.id === c.id) return;
+  if (box.dataset.id === c.id && box.contains(document.activeElement)) return; // não atrapalha quem está digitando
+  box.dataset.sig = sig; box.dataset.id = c.id;
+  box.innerHTML = leadCardHtml(c);
+  loadLeadBuys(c);
+}
+function lcSaved(t) { const el = $('#lc-saved'); if (el) { el.textContent = t; clearTimeout(lcSaved.t); lcSaved.t = setTimeout(() => { const e2 = $('#lc-saved'); if (e2) e2.textContent = ''; }, 1800); } }
+async function leadCardSave(el) {
+  const c = byId($('#leadcard').dataset.id);
+  if (!c) return;
+  const f = el.dataset.lcf, raw = el.value;
+  try {
+    if (f === 'stage') {
+      if (raw === c.stage) return;
+      await api(`/conversations/${c.id}/stage`, { method: 'POST', body: { stage: raw } });
+      c.stage = raw; c.iaLock = 1; c.stageSince = Date.now();
+    } else {
+      let v = raw;
+      if (f === 'value') { v = numOrNull(raw); if (Number.isNaN(v)) return flash('Valor inválido', 'Use só números, ex: 2599,90'); v = v || 0; }
+      await api(`/conversations/${c.id}`, { method: 'PATCH', body: { [f]: v } });
+      c[f === 'name' ? 'rawName' : f] = v;
+      if (f === 'name') c.name = v || c.phone;
+    }
+    lcSaved('Salvo');
+    el.blur(); ui.sig = ''; syncLeadCard(c);
+    if (location.hash.startsWith('#/funil')) paintFunil();
+    loadList().catch(() => {});
+  } catch (e) { flash('Não salvou', e.message); }
+}
+document.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.lcf !== undefined && e.target.closest('#leadcard')) leadCardSave(e.target); });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-lc-classify],[data-lc-unlock]');
+  if (!b || !b.closest('#leadcard')) return;
+  const c = byId($('#leadcard').dataset.id);
+  if (!c) return;
+  try {
+    if ('lcUnlock' in b.dataset) {
+      await api(`/conversations/${c.id}`, { method: 'PATCH', body: { ia_lock: 0 } });
+      c.iaLock = 0; lcSaved('A IA voltou a organizar'); syncLeadCard(c); loadList().catch(() => {});
+    } else {
+      b.disabled = true; b.textContent = 'Lendo a conversa...';
+      const r = await api(`/ia/classificar/${c.id}`, { method: 'POST' });
+      await loadList();
+      const n = byId(c.id); if (n) { $('#leadcard').dataset.sig = ''; syncLeadCard(n); }
+      lcSaved(r.moved ? 'Etapa atualizada pela IA' : 'A IA manteve a etapa');
+    }
+  } catch (err) { flash('Erro', err.message); if (b.isConnected) { b.disabled = false; b.textContent = 'Classificar agora'; } }
+});
+
 /* ---------- Dados do lead ---------- */
 function clientSheet(id) {
   const c = byId(id);

@@ -26,12 +26,13 @@ export async function iaReady(env: Env) {
 }
 
 /* Lê a conversa e move o card se a etapa estiver errada. Retorna a etapa nova, ou null se nada mudou. */
-export async function organizeStage(env: Env, phone: string, force = false): Promise<string | null> {
+export async function organizeStage(env: Env, phone: string, opts: { force?: boolean; ignoreLock?: boolean } = {}): Promise<string | null> {
   if (!env.ANTHROPIC_API_KEY) return null;
-  if (!force && !(await iaReady(env)).on) return null;
-  const c = await env.DB.prepare('SELECT c.stage, c.item, s.funnel FROM contacts c LEFT JOIN stages s ON s.key = c.stage WHERE c.phone = ?').bind(phone).first<{ stage: string; item: string; funnel: string | null }>();
-  // etapas automáticas (Flow up, Reativação) e venda ganha não são mexidas pela IA
+  if (!opts.force && !(await iaReady(env)).on) return null;
+  const c = await env.DB.prepare('SELECT c.stage, c.item, c.ia_lock, s.funnel FROM contacts c LEFT JOIN stages s ON s.key = c.stage WHERE c.phone = ?').bind(phone).first<{ stage: string; item: string; ia_lock: number; funnel: string | null }>();
+  // etapas automáticas (Flow up, Reativação) e venda ganha não são mexidas pela IA; etapa movida pela equipe também não (até devolver para a IA)
   if (!c || c.funnel !== 'vendas' || c.stage === 'fechado') return null;
+  if (c.ia_lock && !opts.ignoreLock) return null;
   const rows = (await env.DB.prepare("SELECT sender, body FROM messages WHERE phone = ? AND sender != 'sys' ORDER BY id DESC LIMIT 14").bind(phone).all<{ sender: string; body: string }>()).results.reverse();
   if (!rows.some((m) => m.sender === 'c')) return null;
   const stages = (await env.DB.prepare("SELECT key, name FROM stages WHERE funnel = 'vendas' AND key != 'fechado' ORDER BY pos").all<{ key: string; name: string }>()).results
@@ -75,7 +76,7 @@ export async function organizeBacklog(env: Env, limit = 8) {
   ).bind(limit).all<{ phone: string }>()).results;
   let moved = 0, failed = 0;
   for (const t of todo) {
-    try { if (await organizeStage(env, t.phone, true)) moved++; } catch { failed++; }
+    try { if (await organizeStage(env, t.phone, { force: true })) moved++; } catch { failed++; }
   }
   const left = (await env.DB.prepare("SELECT COUNT(*) AS n FROM contacts c JOIN stages s ON s.key = c.stage WHERE s.funnel = 'vendas' AND c.stage != 'fechado' AND c.ia_checked_at IS NULL").first<{ n: number }>())?.n ?? 0;
   return { checked: todo.length, moved, failed, left };

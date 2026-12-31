@@ -65,7 +65,7 @@ function adapt(r, old) {
   const phoneFmt = fmtPhone(r.phone);
   return {
     id: r.phone, raw: r.phone, phone: phoneFmt, name: r.name || phoneFmt, brand: r.brand || '', item: r.item || '',
-    stage: r.stage, prevStage: r.prev_stage || '', fuSent: r.fu_sent_at || null, fuAuto: r.fu_auto_at || null, mode: r.mode, rawName: r.name || '', status: r.status || 'aberto', priority: r.priority || 'normal', value: r.value || 0, tags: r.tags || '', notes: r.notes || '', origin: r.origin || '', unread: r.unread, created_at: r.created_at, last_at: r.last_at,
+    stage: r.stage, prevStage: r.prev_stage || '', fuSent: r.fu_sent_at || null, fuAuto: r.fu_auto_at || null, mode: r.mode, rawName: r.name || '', stageSince: r.stage_since || r.created_at, iaLock: r.ia_lock ? 1 : 0, status: r.status || 'aberto', priority: r.priority || 'normal', value: r.value || 0, tags: r.tags || '', notes: r.notes || '', origin: r.origin || '', unread: r.unread, created_at: r.created_at, last_at: r.last_at,
     lastMsg: r.last ? { from: r.last.sender, text: r.last.body, t: r.last.created_at } : null,
     msgs: old ? old.msgs : [], lastId: old ? old.lastId : 0, loaded: old ? old.loaded : false,
   };
@@ -95,7 +95,7 @@ async function loadList() {
   state.tasksDue = d.tasks_due;
   state.nextTasks = Object.fromEntries(d.next_tasks.map((t) => [t.phone, t.date]));
   state.loaded = true;
-  const sig = JSON.stringify([next.map((c) => [c.id, c.unread, c.mode, c.stage, c.last_at, c.name, c.brand, c.item, c.status, c.priority, c.value, c.origin, c.tags, c.fuSent, c.fuAuto]), d.week, d.settings, d.stages, d.tasks_due, d.next_tasks]);
+  const sig = JSON.stringify([next.map((c) => [c.id, c.unread, c.mode, c.stage, c.last_at, c.name, c.brand, c.item, c.status, c.priority, c.value, c.origin, c.tags, c.fuSent, c.fuAuto, c.iaLock, c.stageSince]), d.week, d.settings, d.stages, d.tasks_due, d.next_tasks]);
   if (sig !== ui.sig) { ui.sig = sig; refresh(); }
 }
 
@@ -386,7 +386,8 @@ function viewChat(id) {
   if (c.unread > 0) markRead(c);
   const v = isDesk() ? $('#detail') : $('#view');
   v.className = isDesk() ? 'detail chat' : 'view chat';
-  v.innerHTML = `
+  const desk = isDesk();
+  v.innerHTML = (desk ? '<div class="chat-main">' : '') + `
     <header class="chat-head">
       <button class="icon-btn" data-back aria-label="Voltar">${ICON.back}</button>
       <div class="avatar sm">${esc(initials(c.name))}</div>
@@ -404,7 +405,7 @@ function viewChat(id) {
       ${mediaButtons()}
       <textarea id="input" rows="1" placeholder="Digite uma mensagem" enterkeyhint="send"></textarea>
       <button class="send" type="submit" id="sendbtn" aria-label="Enviar" disabled>${ICON.send}</button>
-    </form>`;
+    </form>` + (desk ? '</div><aside class="lead-card" id="leadcard"></aside>' : '');
   paintChat(c, true);
   loadReplies().catch(() => {});
   loadMessages(c, true).catch(() => {});
@@ -413,6 +414,7 @@ function viewChat(id) {
 function paintChat(c, force) {
   const box = $('#msgs');
   if (!box) return;
+  syncLeadCard(c);
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   syncMessages(box, c);
   if (force || near) box.scrollTop = box.scrollHeight;
