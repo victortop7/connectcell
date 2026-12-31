@@ -194,50 +194,148 @@ function tabbar(active) {
     `<a class="tab ${active === id || (id === 'conversas' && AT_PAGES.includes(active)) ? 'on' : ''}" href="#/${id}" style="text-decoration:none">${icon}<span>${label}</span>${id === 'conversas' && u ? `<b class="dot">${u}</b>` : ''}</a>`).join('') + `<div class="foot"><span class="pulse"></span><span>WhatsApp via Orkesio</span></div>`;
 }
 
+/* ---------- Painel: números do período para decidir ---------- */
+const dash = { per: '7d', data: null, key: '', at: 0, busy: false };
+const DASH_PER = [['hoje', 'Hoje'], ['7d', '7 dias'], ['30d', '30 dias'], ['mes', 'Este mês']];
+function dashRange() {
+  const H3 = 3 * 36e5, D = 864e5, now = Date.now();
+  const day0 = Math.floor((now - H3) / D) * D + H3; // começo de hoje em Fortaleza (UTC-3)
+  if (dash.per === 'hoje') return [day0, now];
+  if (dash.per === '7d') return [day0 - 6 * D, now];
+  if (dash.per === '30d') return [day0 - 29 * D, now];
+  const d = new Date(now - H3); // dia 1 do mês em Fortaleza
+  return [Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) + H3, now];
+}
+function dashLoad(force) {
+  const [from, to] = dashRange();
+  const key = dash.per;
+  if (dash.busy || (!force && dash.key === key && Date.now() - dash.at < 45000)) return;
+  dash.busy = true;
+  api(`/dashboard?from=${from}&to=${to}`).then((d) => { dash.data = d; dash.key = key; dash.at = Date.now(); })
+    .catch((e) => flash('Erro no painel', e.message))
+    .finally(() => { dash.busy = false; if ((location.hash || '#/painel').startsWith('#/painel')) viewPainel(); });
+}
+const pctDelta = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : null);
+function deltaTag(cur, prev) {
+  const p = pctDelta(cur, prev);
+  if (p === null) return cur > 0 ? '<span class="dlt up">novo</span>' : '';
+  return `<span class="dlt ${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '+' : ''}${p}% vs período anterior</span>`;
+}
+function fmtDur(ms) {
+  if (ms == null) return '-';
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'menos de 1 min';
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60);
+  if (h >= 48) return Math.floor(h / 24) + ' dias';
+  return h + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
+}
+const fmtAgo = (t) => fmtDur(Date.now() - t);
+function barRows(rows) { // [{label, n, sub}] com barras relativas
+  const mx = Math.max(...rows.map((r) => r.n), 1);
+  return rows.map((r) => `<div class="drow"><div class="dl"><span>${esc(r.label)}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div><div class="brand-bar"><i style="width:${(r.n / mx) * 100}%${r.color ? ';background:' + r.color : ''}"></i></div><b class="mono">${r.val != null ? r.val : r.n}</b></div>`).join('');
+}
+function dashSeries(d) { // um ponto por dia do período (máx. 31) com leads e vendas
+  const [from, to] = [d.from, d.to];
+  const fmt = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date(t));
+  const lead = Object.fromEntries(d.leadsByDay.map((x) => [x.d, x.n]));
+  const sale = Object.fromEntries(d.salesByDay.map((x) => [x.d, x.t]));
+  const out = [];
+  for (let t = from; t <= to + 864e5 - 1 && out.length < 31; t += 864e5) {
+    const k = fmt(t);
+    if (out.length && out[out.length - 1].k === k) continue;
+    out.push({ k, lead: lead[k] || 0, sale: sale[k] || 0 });
+    if (k === fmt(to)) break;
+  }
+  return out;
+}
+
 function viewPainel() {
+  dashLoad(false);
   const cs = state.contacts;
-  const novos = cs.filter((c) => c.stage === 'novo').length;
-  const fechados = cs.filter((c) => c.stage === 'fechado').length;
-  const orc = cs.filter((c) => c.stage === 'orcamento').length;
   const pend = cs.filter((c) => c.unread > 0 || (last(c).from === 'c' && c.mode === 'human'));
-  const week = state.week;
-  const mx = Math.max(...week, 1);
-  const days = week.map((_, i) => (i === 6 ? 'Hoje' : new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString('pt-BR', { weekday: 'short', timeZone: 'America/Sao_Paulo' }).replace('.', '')));
-  const funnelTotal = cs.length || 1;
-  $('#view').innerHTML = `
+  const d = dash.data;
+  const chips = `<div class="chips">${DASH_PER.map(([k, l]) => `<button class="chip ${dash.per === k ? 'on' : ''}" data-dper="${k}">${l}</button>`).join('')}</div>`;
+  const head = `
     <div class="top fade-up">
       <span class="store-badge"><span class="pulse"></span>${esc(STORE)}</span>
       <h1>Painel</h1>
-      <p class="sub">Resumo do atendimento de hoje</p>
-    </div>
-    <div class="kpis">
-      <div class="kpi accent fade-up" style="animation-delay:.04s"><div class="l">Conversas</div><div class="v">${cs.length}</div><div class="d">${cs.filter((c) => c.mode === 'auto').length} no automático</div></div>
-      <div class="kpi amber fade-up" style="animation-delay:.08s"><div class="l">Não lidas</div><div class="v">${totalUnread()}</div><div class="d">${pend.length} esperando resposta</div></div>
-      <div class="kpi blue fade-up" style="animation-delay:.12s"><div class="l">Orçamentos</div><div class="v">${orc}</div><div class="d">em negociação</div></div>
-      <div class="kpi fade-up" style="animation-delay:.16s"><div class="l">Vendidos</div><div class="v">${fechados}</div><div class="d">${novos} leads novos</div></div>
-    </div>
-    <div class="section">
-      <div class="section-title"><h2>Leads por dia</h2></div>
-      <div class="card chart fade-up" style="animation-delay:.2s">
-        <div class="bars">${week.map((v, i) => `<div class="bar ${i === 6 ? 'today' : ''}"><b>${v}</b><i style="height:${Math.max(4, (v / mx) * 78)}px"></i><span>${days[i]}</span></div>`).join('')}</div>
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-title"><h2>Interesse por marca</h2></div>
-      <div class="card" style="padding:6px 14px">
-        ${BRANDS.map((b) => { const n = cs.filter((c) => c.brand === b).length; return `<div class="brand-row"><span>${b}</span><div class="brand-bar"><i style="width:${(n / Math.max(cs.length, 1)) * 100}%"></i></div><b class="mono">${n}</b></div>`; }).join('')}
-      </div>
-    </div>
-    <div class="section">
-      <div class="section-title"><h2>Funil</h2><a href="#/funil">Ver funil</a></div>
-      <div class="funnel">${stagesList().filter((s) => s.funnel === 'vendas').map((s) => `<i title="${esc(s.name)}" style="flex:${Math.max(cs.filter((c) => c.stage === s.key).length, 0.25)};background:${s.color}"></i>`).join('')}</div>
-    </div>
+      <p class="sub">Vendas, leads e atendimento para decidir o que fazer</p>
+    </div>${chips}`;
+  const attention = `
     <div class="section">
       <div class="section-title"><h2>Precisam de atenção</h2><a href="#/conversas">Abrir conversas</a></div>
-      <div class="card">
-        ${pend.length ? pend.slice(0, 4).map((c) => rowChat(c)).join('') : '<div class="empty">Tudo respondido por aqui.</div>'}
+      <div class="card">${pend.length ? pend.slice(0, 4).map((c) => rowChat(c)).join('') : '<div class="empty">Tudo respondido por aqui.</div>'}</div>
+    </div>`;
+  if (!d) { $('#view').innerHTML = head + '<div class="section"><div class="card"><div class="empty">Carregando números...</div></div></div>' + attention; return; }
+
+  const s = d.sales, ps = d.prevSales;
+  const ticket = s.n ? s.t / s.n : 0, pTicket = ps.n ? ps.t / ps.n : 0;
+  const conv = d.leads ? Math.round((s.buyers / d.leads) * 100) : 0;
+  const pConv = d.prevLeads ? Math.round((ps.buyers / d.prevLeads) * 100) : 0;
+  const parcPct = s.n ? Math.round((s.parc / s.n) * 100) : 0;
+  const series = dashSeries(d);
+  const mxL = Math.max(...series.map((x) => x.lead), 1), mxS = Math.max(...series.map((x) => x.sale), 1);
+  const dayLbl = (k) => k.slice(8) + '/' + k.slice(5, 7);
+  const every = series.length > 14 ? 5 : series.length > 8 ? 2 : 1;
+
+  const kpis = `
+    <div class="kpis dkpis">
+      <div class="kpi green fade-up" style="--cor:var(--green)"><div class="l">Faturamento</div><div class="v">${money(s.t)}</div><div class="d">${s.n} venda${s.n === 1 ? '' : 's'} ${deltaTag(s.t, ps.t)}</div></div>
+      <div class="kpi accent fade-up" style="--cor:var(--accent)"><div class="l">Ticket médio</div><div class="v">${money(ticket)}</div><div class="d">por venda ${deltaTag(ticket, pTicket)}</div></div>
+      <div class="kpi blue fade-up" style="--cor:var(--blue)"><div class="l">Leads novos</div><div class="v">${d.leads}</div><div class="d">${deltaTag(d.leads, d.prevLeads) || 'no período'}</div></div>
+      <div class="kpi amber fade-up" style="--cor:var(--amber)"><div class="l">Conversão</div><div class="v">${conv}%</div><div class="d">${s.buyers} comprador${s.buyers === 1 ? '' : 'es'} de ${d.leads} leads${d.prevLeads ? ` <span class="dlt ${conv >= pConv ? 'up' : 'down'}">antes ${pConv}%</span>` : ''}</div></div>
+      <div class="kpi fade-up"><div class="l">Em negociação</div><div class="v">${d.pipeline.n}</div><div class="d">${d.pipeline.v ? money(d.pipeline.v) + ' em aberto' : 'orçamento e reservado'}</div></div>
+      <div class="kpi fade-up"><div class="l">1ª resposta</div><div class="v">${fmtDur(d.firstResponseMs)}</div><div class="d">tempo médio ao novo lead</div></div>
+    </div>`;
+
+  const chart = `
+    <div class="section">
+      <div class="section-title"><h2>Leads e vendas por dia</h2></div>
+      <div class="card chart">
+        <div class="bars dbars">${series.map((x, i) => `<div class="bar ${i === series.length - 1 ? 'today' : ''}" title="${dayLbl(x.k)}: ${x.lead} leads, ${money(x.sale)}"><b>${x.lead || ''}</b><i style="height:${Math.max(3, (x.lead / mxL) * 70)}px"></i><i class="sale" style="height:${x.sale ? Math.max(3, (x.sale / mxS) * 30) : 0}px"></i><span>${i % every === 0 || i === series.length - 1 ? dayLbl(x.k) : ''}</span></div>`).join('')}</div>
+        <div class="legend"><span><i></i>Leads</span><span><i class="g"></i>Vendas (R$)</span></div>
       </div>
     </div>`;
+
+  const items = d.topItems.length ? barRows(d.topItems.map((x) => ({ label: x.item, n: x.n, sub: money(x.t), val: x.n }))) : '<div class="empty">Nenhuma venda no período.</div>';
+  const pay = { pix: 'Pix', cartao_vista: 'Cartão à vista', cartao_parcelado: 'Cartão parcelado' };
+  const payRows = d.byMethod.length ? barRows(d.byMethod.map((x) => ({ label: x.method === 'cartao_parcelado' ? `Parcelado ${x.installments}x` : pay[x.method] || x.method, n: x.n, sub: money(x.t) }))) : '<div class="empty">Sem vendas.</div>';
+  const orig = d.origins.length ? d.origins.map((o) => { const [nm, cor] = ORIGINS[o.origin] || ORIGINS['']; return { label: nm, n: o.n, color: cor, sub: `${o.sold} compraram (${o.n ? Math.round((o.sold / o.n) * 100) : 0}%)` }; }) : [];
+  const origHtml = orig.length ? barRows(orig) : '<div class="empty">Sem leads no período.</div>';
+  const demand = d.interests.length ? barRows(d.interests.map((x) => ({ label: x.label, n: x.n, sub: `${x.sold} vendido${x.sold === 1 ? '' : 's'}`, val: x.n }))) : '<div class="empty">Ninguém adicionou aparelhos de interesse no período.</div>';
+
+  const hrs = Array.from({ length: 24 }, (_, h) => (d.hours.find((x) => x.h === h) || { n: 0 }).n);
+  const mxH = Math.max(...hrs, 1);
+  const peak = hrs.indexOf(Math.max(...hrs));
+  const hoursHtml = Math.max(...hrs) ? `<div class="bars hbars">${hrs.map((n, h) => `<div class="bar ${h === peak ? 'today' : ''}" title="${h}h: ${n} mensagens"><i style="height:${Math.max(2, (n / mxH) * 56)}px"></i><span>${h % 3 === 0 ? h : ''}</span></div>`).join('')}</div><div class="meta-line" style="margin:8px 0 0">Pico de mensagens dos clientes: ${peak}h às ${peak + 1}h.</div>` : '<div class="empty">Sem mensagens no período.</div>';
+
+  const waiting = d.waiting.length ? d.waiting.map((w) => `<button class="setting" data-open="${w.phone}" style="width:100%;text-align:left"><div class="t"><b>${esc(w.name || fmtPhone(w.phone))}</b><small>${esc(w.item || 'Sem aparelho definido')}</small></div><span class="mono warn">${fmtAgo(w.t)} sem resposta</span></button>`).join('') : '<div class="empty">Ninguém esperando resposta.</div>';
+  const stalled = d.stalled.length ? d.stalled.map((w) => `<button class="setting" data-open="${w.phone}" style="width:100%;text-align:left"><div class="t"><b>${esc(w.name || fmtPhone(w.phone))}</b><small>${esc(w.item || 'Sem aparelho definido')}${w.value ? ' · ' + money(w.value) : ''}</small></div><span class="mono warn">parado há ${fmtAgo(w.since)}</span></button>`).join('') : '<div class="empty">Nenhum orçamento parado há mais de 2 dias.</div>';
+
+  const stages = stagesList().filter((st) => st.funnel === 'vendas');
+  const flowTotal = Math.max(cs.length, 1);
+  const funil = `<div class="funnel" style="margin:4px 0 10px">${stages.map((st) => `<i title="${esc(st.name)}" style="flex:${Math.max(cs.filter((c) => c.stage === st.key).length, 0.25)};background:${st.color}"></i>`).join('')}</div>` +
+    stages.map((st) => { const n = cs.filter((c) => c.stage === st.key).length; return `<div class="drow"><div class="dl"><span>${esc(st.name)}</span></div><div class="brand-bar"><i style="width:${(n / flowTotal) * 100}%;background:${st.color}"></i></div><b class="mono">${n}</b></div>`; }).join('');
+
+  const alerts = [];
+  if (d.overdueTasks) alerts.push(`<a class="alert" href="#/tarefas"><b>${d.overdueTasks}</b> tarefa${d.overdueTasks === 1 ? '' : 's'} atrasada${d.overdueTasks === 1 ? '' : 's'}</a>`);
+  if (d.waiting.length) alerts.push(`<a class="alert" href="#/conversas"><b>${d.waiting.length}</b> cliente${d.waiting.length === 1 ? '' : 's'} esperando resposta</a>`);
+  if (d.stalled.length) alerts.push(`<a class="alert" href="#/funil"><b>${d.stalled.length}</b> orçamento${d.stalled.length === 1 ? '' : 's'} parado${d.stalled.length === 1 ? '' : 's'} há mais de 2 dias</a>`);
+  if (d.lost) alerts.push(`<a class="alert" href="#/funil"><b>${d.lost}</b> lead${d.lost === 1 ? '' : 's'} perdido${d.lost === 1 ? '' : 's'} no período</a>`);
+
+  $('#view').innerHTML = head + kpis +
+    (alerts.length ? `<div class="alerts">${alerts.join('')}</div>` : '') + chart + `
+    <div class="dgrid">
+      <div class="section"><div class="section-title"><h2>Aparelhos mais vendidos</h2></div><div class="card dcard">${items}</div></div>
+      <div class="section"><div class="section-title"><h2>Procura x venda</h2></div><div class="card dcard">${demand}</div></div>
+      <div class="section"><div class="section-title"><h2>De onde vêm os leads</h2></div><div class="card dcard">${origHtml}</div></div>
+      <div class="section"><div class="section-title"><h2>Forma de pagamento</h2><span class="meta-line" style="margin:0">${parcPct}% parcelado</span></div><div class="card dcard">${payRows}</div></div>
+      <div class="section"><div class="section-title"><h2>Horário das mensagens</h2></div><div class="card dcard">${hoursHtml}</div></div>
+      <div class="section"><div class="section-title"><h2>Funil agora</h2><a href="#/funil">Ver funil</a></div><div class="card dcard">${funil}</div></div>
+      <div class="section"><div class="section-title"><h2>Esperando resposta</h2></div><div class="card">${waiting}</div></div>
+      <div class="section"><div class="section-title"><h2>Orçamentos parados</h2></div><div class="card">${stalled}</div></div>
+    </div>` + attention;
 }
 
 function rowChat(c) {
@@ -695,10 +793,11 @@ async function doLogin(pw) {
 
 /* ============ Eventos ============ */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-ccat],[data-cphoto],[data-cdel],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees]');
+  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-ccat],[data-cphoto],[data-cdel],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees],[data-dper]');
   if (!t) return;
   const d = t.dataset;
-  if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
+  if (d.dper) { dash.per = d.dper; dash.data = null; dash.key = ''; viewPainel(); }
+  else if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
   else if ('back' in d) { location.hash = '#/conversas'; }
   else if (d.mode) { const c = byId(openId()); if (c) setMode(c, d.mode); }
   else if (d.quick) { const i = $('#input'); i.value = d.quick; i.dispatchEvent(new Event('input')); i.focus(); }

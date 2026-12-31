@@ -124,6 +124,49 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     return json({ ok: true });
   }
 
+  /* Painel: números do período para decidir (vendas, leads, origem, procura x venda, horários, pendências). */
+  if (p === '/api/dashboard' && method === 'GET') {
+    const to = Number(url.searchParams.get('to')) || now;
+    const from = Number(url.searchParams.get('from')) || to - 30 * 864e5;
+    const span = Math.max(to - from, 1);
+    const pFrom = from - span, pTo = from - 1;
+    const q = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
+    const DAY = "strftime('%Y-%m-%d', created_at/1000, 'unixepoch', '-3 hours')";
+    const salesSql = 'SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS t, COALESCE(SUM(price),0) AS base, COUNT(DISTINCT phone) AS buyers, COALESCE(SUM(CASE WHEN method = \'cartao_parcelado\' THEN 1 ELSE 0 END),0) AS parc FROM sales WHERE created_at BETWEEN ? AND ?';
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date(now));
+    const stale = now - 2 * 864e5;
+    const [sCur, sPrev, lCur, lPrev, salesDay, leadsDay, topItems, byMethod, origins, interests, hours, resp, waiting, stalled, pipe, lost, tasks] = await Promise.all([
+      q(salesSql, from, to).first<any>(),
+      q(salesSql, pFrom, pTo).first<any>(),
+      q('SELECT COUNT(*) AS n FROM contacts WHERE created_at BETWEEN ? AND ?', from, to).first<any>(),
+      q('SELECT COUNT(*) AS n FROM contacts WHERE created_at BETWEEN ? AND ?', pFrom, pTo).first<any>(),
+      q(`SELECT ${DAY} AS d, COUNT(*) AS n, COALESCE(SUM(total),0) AS t FROM sales WHERE created_at BETWEEN ? AND ? GROUP BY d`, from, to).all(),
+      q(`SELECT ${DAY} AS d, COUNT(*) AS n FROM contacts WHERE created_at BETWEEN ? AND ? GROUP BY d`, from, to).all(),
+      q('SELECT MIN(item) AS item, COUNT(*) AS n, COALESCE(SUM(total),0) AS t FROM sales WHERE created_at BETWEEN ? AND ? GROUP BY lower(item) ORDER BY n DESC, t DESC LIMIT 6', from, to).all(),
+      q('SELECT method, installments, COUNT(*) AS n, COALESCE(SUM(total),0) AS t FROM sales WHERE created_at BETWEEN ? AND ? GROUP BY method, installments ORDER BY n DESC', from, to).all(),
+      q("SELECT origin, COUNT(*) AS n, SUM(CASE WHEN EXISTS (SELECT 1 FROM sales s WHERE s.phone = contacts.phone) THEN 1 ELSE 0 END) AS sold FROM contacts WHERE created_at BETWEEN ? AND ? GROUP BY origin ORDER BY n DESC", from, to).all(),
+      q('SELECT MIN(label) AS label, COUNT(*) AS n, (SELECT COUNT(*) FROM sales s WHERE lower(s.item) = lower(MIN(i.label)) AND s.created_at BETWEEN ? AND ?) AS sold FROM interests i WHERE created_at BETWEEN ? AND ? GROUP BY lower(label) ORDER BY n DESC LIMIT 6', from, to, from, to).all(),
+      q("SELECT CAST(strftime('%H', created_at/1000, 'unixepoch', '-3 hours') AS INTEGER) AS h, COUNT(*) AS n FROM messages WHERE sender = 'c' AND created_at BETWEEN ? AND ? GROUP BY h", from, to).all(),
+      q(`SELECT AVG(r - q) AS ms FROM (SELECT MIN(CASE WHEN sender = 'c' THEN created_at END) AS q, MIN(CASE WHEN sender IN ('bot','me') THEN created_at END) AS r FROM messages WHERE phone IN (SELECT phone FROM contacts WHERE created_at BETWEEN ? AND ?) GROUP BY phone) WHERE r > q`, from, to).first<any>(),
+      q("SELECT c.phone, c.name, c.item, m.created_at AS t FROM contacts c JOIN messages m ON m.id = (SELECT MAX(id) FROM messages WHERE phone = c.phone AND sender != 'sys') WHERE m.sender = 'c' AND c.status != 'resolvido' AND c.stage NOT IN ('fechado','perdido') AND m.created_at < ? ORDER BY m.created_at LIMIT 8", now - 10 * 60000).all(),
+      q("SELECT phone, name, item, value, COALESCE(stage_since, created_at) AS since FROM contacts WHERE stage IN ('orcamento','reservado') AND COALESCE(stage_since, created_at) < ? ORDER BY value DESC, since LIMIT 8", stale).all(),
+      q("SELECT COUNT(*) AS n, COALESCE(SUM(value),0) AS v FROM contacts WHERE stage IN ('orcamento','reservado')").first<any>(),
+      q("SELECT COUNT(*) AS n FROM contacts WHERE stage = 'perdido' AND COALESCE(stage_since, created_at) BETWEEN ? AND ?", from, to).first<any>(),
+      q('SELECT COUNT(*) AS n FROM tasks WHERE done = 0 AND date < ?', today).first<any>(),
+    ]);
+    return json({
+      from, to,
+      sales: sCur, prevSales: sPrev,
+      leads: lCur?.n ?? 0, prevLeads: lPrev?.n ?? 0,
+      salesByDay: salesDay.results, leadsByDay: leadsDay.results,
+      topItems: topItems.results, byMethod: byMethod.results, origins: origins.results,
+      interests: interests.results, hours: hours.results,
+      firstResponseMs: resp?.ms ?? null,
+      waiting: waiting.results, stalled: stalled.results,
+      pipeline: pipe, lost: lost?.n ?? 0, overdueTasks: tasks?.n ?? 0,
+    });
+  }
+
   if (p === '/api/report' && method === 'GET') {
     const from = Number(url.searchParams.get('from')) || now - 30 * 864e5;
     const to = Number(url.searchParams.get('to')) || now;
