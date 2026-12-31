@@ -1,6 +1,7 @@
 import { handleCrm, listStages, stageExists } from './crm';
 import { setStage, logStage, onMessage, advanceFunnels, autoQueue, enterFlowUp } from './funis';
 import { loadFees, saveFees, parcela, handlePerfil } from './perfil';
+import { handleSpecs, productPage } from './aparelho';
 import { organizeStage, organizeBacklog, iaReady, runBg, setCtx } from './ia-etapas';
 import { handleUpload, servePublicFile, sendFile, mediaLink, typeOf, LABEL } from './midia';
 export interface Env {
@@ -159,6 +160,7 @@ async function listConversations(env: Env) {
       ia_etapas: await iaReady(env),
       ad_triggers: await getSetting(env, 'ad_triggers', AD_DEFAULT),
       hours: await getSetting(env, 'hours', '09:00 às 19:00'),
+      store_whatsapp: await getSetting(env, 'store_whatsapp', ''),
       fee10_pct: await getSetting(env, 'fee10_pct', ''),
       fee12_pct: await getSetting(env, 'fee12_pct', ''),
       fees: await loadFees(env),
@@ -364,6 +366,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
     }
   }
 
+  const spr = await handleSpecs(req, env, p); if (spr) return spr;
   if (p === '/api/catalog/photos' && req.method === 'GET') {
     const r = await env.DB.prepare('SELECT id, name_key, updated_at FROM product_photos').all<{ id: number; name_key: string; updated_at: number }>();
     return json({ photos: r.results.map((x) => ({ id: x.id, key: x.name_key, v: x.updated_at })) });
@@ -461,6 +464,7 @@ async function handleApp(req: Request, env: Env, url: URL): Promise<Response> {
         await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v).run();
       }
     }
+    if (typeof b.store_whatsapp === 'string') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('store_whatsapp', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.store_whatsapp.replace(/\D/g, '').slice(0, 15)).run();
     if (typeof b.ia_etapas === 'boolean') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('ia_etapas', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.ia_etapas ? '1' : '0').run();
     if (typeof b.promo === 'boolean') await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('promo', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(b.promo ? '1' : '0').run();
     return json({ ok: true });
@@ -474,6 +478,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     setCtx(ctx);
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/p/') && req.method === 'GET') return await productPage(env, decodeURIComponent(url.pathname.slice(3)).toLowerCase());
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       if (url.pathname === '/api/login' && req.method === 'POST') {

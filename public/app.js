@@ -526,7 +526,9 @@ function paintPrecos(full) {
 
 /* ============ Catálogo (foto + memórias + preço por modelo) ============ */
 const pkey = (n) => String(n).toLowerCase().replace(/\s+/g, ' ').trim();
-function repaintProducts() { if (location.hash.startsWith('#/catalogo')) paintCatalogo(true); else paintPrecos(true); }
+function repaintProducts() { if (location.hash.startsWith('#/catalogo')) paintCatalogo(true); else if (location.hash.startsWith('#/aparelho')) paintAparelho(); else paintPrecos(true); }
+const slugOf = (n) => pkey(n).replace(/ /g, '-');
+function repaintCat() { if (location.hash.startsWith('#/aparelho')) paintAparelho(); else paintCatalogo(true); }
 async function loadPhotos() { const d = await api('/catalog/photos'); ui.photos = {}; d.photos.forEach((p) => { ui.photos[p.key] = p; }); }
 function viewCatalogo() {
   $('#view').innerHTML = '<div class="top"><h1>Catálogo</h1><p class="sub">Carregando...</p></div>';
@@ -548,19 +550,74 @@ function paintCatalogo(full) {
     const ph = ui.photos[g.key];
     const prices = g.items.filter((i) => i.price > 0).map((i) => i.price);
     const from = prices.length ? 'a partir de ' + money(Math.min(...prices)) : 'Sem preço';
-    return `<div class="ccard"><button class="cimg ${ph ? '' : 'vazio'}" data-cphoto="${esc(g.name)}">${ph ? `<img loading="lazy" alt="${esc(g.name)}" src="/api/foto/${ph.id}?v=${ph.v}">` : '<span>Adicionar foto</span>'}</button>
-      <div class="cbody"><b class="cname">${esc(g.name)}</b><small class="mono cfrom">${from}</small>
+    return `<div class="ccard"><button class="cimg ${ph ? '' : 'vazio'}" data-apar="${esc(slugOf(g.name))}">${ph ? `<img loading="lazy" alt="${esc(g.name)}" src="/api/foto/${ph.id}?v=${ph.v}">` : '<span>Sem foto</span>'}</button>
+      <div class="cbody"><b class="cname"><a class="alink" href="#/aparelho/${encodeURIComponent(slugOf(g.name))}">${esc(g.name)}</a></b><small class="mono cfrom">${from}</small>
       <div class="cvars">${g.items.map((i) => `<button class="cvar ${i.active ? '' : 'off'}" data-prod="${i.id}"><span class="mono">${esc(i.spec || 'Padrão')}</span><span class="mono">${i.price > 0 ? money(i.price) : 'Definir'}</span></button>`).join('')}</div>
       ${g.items.some((i) => i.colors) ? `<small class="ccolors">${esc([...new Set(g.items.flatMap((i) => (i.colors || '').split(',').map((c) => c.trim()).filter(Boolean)))].join(', '))}</small>` : ''}</div></div>`;
   };
   const grid = groups.length ? `<div class="cgrid">${groups.map(card).join('')}</div>` : '<div class="empty"><b>Nada encontrado</b><p>Tente outro termo ou marca.</p></div>';
   const withPhoto = groups.filter((g) => ui.photos[g.key]).length;
-  const html = `<div class="top"><h1>Catálogo</h1><p class="sub">${groups.length} modelos, ${withPhoto} com foto. Toque na foto para trocar e em uma memória para mudar o preço.</p></div>
+  const html = `<div class="top"><h1>Catálogo</h1><p class="sub">${groups.length} modelos, ${withPhoto} com foto. Toque no aparelho para ver as especificações e o link de venda.</p></div>
     <div class="search"><span class="ic">${ICON.search}</span><input id="q" placeholder="Buscar modelo, marca ou cor" value="${esc(ui.prodQuery)}" autocomplete="off"></div>
     <div class="chips"><button class="chip ${ui.catBrand ? '' : 'on'}" data-ccat="_todas">Todas</button>${brands.map((b) => `<button class="chip ${ui.catBrand === b ? 'on' : ''}" data-ccat="${esc(b)}">${esc(b)}</button>`).join('')}</div>
     <div id="plist" class="section">${grid}</div>`;
   if (full || !$('#plist')) { $('#view').innerHTML = html; const q = $('#q'); if (q && ui.prodQuery) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   else { $('#plist').innerHTML = grid; document.querySelectorAll('[data-ccat]').forEach((b) => b.classList.toggle('on', (b.dataset.ccat === '_todas' && !ui.catBrand) || b.dataset.ccat === ui.catBrand)); }
+}
+/* ============ Perfil do aparelho ============ */
+async function loadSpecs() { const d = await api('/catalog/specs'); ui.specs = {}; d.specs.forEach((x) => { ui.specs[x.key] = x; }); }
+function curSlug() { return decodeURIComponent((location.hash.split('/')[2] || '')).toLowerCase(); }
+function viewAparelho() {
+  $('#view').innerHTML = '<div class="top"><h1>Aparelho</h1><p class="sub">Carregando...</p></div>';
+  Promise.all([loadProducts(), loadPhotos(), loadSpecs()]).then(() => { if (location.hash.startsWith('#/aparelho')) paintAparelho(); }).catch((e) => flash('Erro', e.message));
+}
+function specGroups(text) {
+  const out = []; let cur = { t: 'Especificações', rows: [] };
+  String(text || '').split(/\r?\n/).forEach((raw) => {
+    const l = raw.trim(); if (!l) return;
+    if (l.startsWith('##')) { if (cur.rows.length) out.push(cur); cur = { t: l.replace(/^#+\s*/, ''), rows: [] }; return; }
+    const i = l.indexOf(':'); cur.rows.push(i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]);
+  });
+  if (cur.rows.length) out.push(cur); return out;
+}
+function paintAparelho() {
+  const slug = curSlug(); const items = ui.products.filter((p) => slugOf(p.name) === slug);
+  if (!items.length) { $('#view').innerHTML = '<div class="top"><a class="backlink" href="#/catalogo">Voltar ao catálogo</a><h1>Aparelho não encontrado</h1></div>'; return; }
+  const name = items[0].name, key = pkey(name), ph = ui.photos[key], sp = (ui.specs || {})[key] || { text: '', source: '' };
+  const wa = (state.settings.store_whatsapp || '').replace(/\D/g, '');
+  const link = location.origin + '/p/' + slugOf(name);
+  const colors = [...new Set(items.flatMap((i) => (i.colors || '').split(',').map((c) => c.trim()).filter(Boolean)))];
+  const groups = specGroups(sp.text);
+  const vars = items.map((i) => `<button class="cvar ${i.active ? '' : 'off'}" data-prod="${i.id}"><span class="mono">${esc(i.spec || 'Padrão')}</span><span class="mono">${i.price > 0 ? money(i.price) : 'Definir preço'}</span></button>`).join('');
+  $('#view').innerHTML = `<div class="top"><a class="backlink" href="#/catalogo">Voltar ao catálogo</a><h1>${esc(name)}</h1><p class="sub">${esc(items[0].brand || '')}${colors.length ? ' · ' + esc(colors.join(', ')) : ''}</p></div>
+  <div class="aparelho">
+    <div class="ap-left"><div class="ap-pic ${ph ? '' : 'vazio'}">${ph ? `<img alt="${esc(name)}" src="/api/foto/${ph.id}?v=${ph.v}">` : '<span>Sem foto</span>'}</div>
+      <button class="btn block" data-cphoto="${esc(name)}">${ph ? 'Trocar foto' : 'Adicionar foto'}</button></div>
+    <div class="ap-right">
+      <div class="section ap-card"><h3 class="ap-h">Preços</h3><div class="cvars">${vars}</div><p class="meta-line">Toque em uma memória para editar o preço.</p></div>
+      <div class="section ap-card ap-sell"><h3 class="ap-h">Link de venda online</h3>
+        <p class="meta-line">Página pública do aparelho, sem login: foto, especificações, preço, parcelas e botão Comprar pelo WhatsApp. Cole no Instagram, bio ou anúncio.</p>
+        <input class="inp mono" readonly value="${esc(link)}" onfocus="this.select()">
+        <div class="actions"><button class="btn" data-acopy="${esc(link)}">Copiar link</button><a class="btn primary" style="text-align:center" target="_blank" rel="noopener" href="${esc(link)}">Abrir página</a></div>
+        <p class="meta-line">${wa ? 'Pedidos chegam no WhatsApp ' + esc(wa) + '.' : 'Falta o WhatsApp da loja: sem ele o botão de compra não aparece.'} <button class="linkbtn" data-awa="1">${wa ? 'Alterar número' : 'Definir número'}</button></p></div>
+      <div class="section ap-card"><div class="ap-hrow"><h3 class="ap-h">Especificações</h3><button class="btn" data-aspec="1">Editar</button></div>
+        ${groups.length ? groups.map((g) => `<div class="spec-g"><b>${esc(g.t)}</b>${g.rows.map(([l, v]) => `<div class="spec-r">${l ? `<span>${esc(l)}</span>` : ''}<span class="mono">${esc(v)}</span></div>`).join('')}</div>`).join('') : '<p class="meta-line">Ainda sem especificações. Toque em Editar para preencher.</p>'}
+        ${sp.source ? `<p class="meta-line">Fonte: <a href="${esc(sp.source)}" target="_blank" rel="noopener">${esc((() => { try { return new URL(sp.source).hostname; } catch { return sp.source; } })())}</a></p>` : ''}</div>
+    </div></div>`;
+}
+function specSheet() {
+  const slug = curSlug(); const it = ui.products.find((p) => slugOf(p.name) === slug); if (!it) return;
+  const sp = (ui.specs || {})[pkey(it.name)] || { text: '', source: '' };
+  openSheet(`<h3>Especificações de ${esc(it.name)}</h3>
+    <p class="meta-line">Uma linha por item, no formato "Item: valor". Para criar um grupo, escreva uma linha começando com ## (ex.: ## Tela).</p>
+    <textarea class="inp" id="sp-text" rows="14" style="font-size:14px" placeholder="## Tela&#10;Tamanho: 6,59 pol.&#10;Painel: AMOLED 120 Hz">${esc(sp.text)}</textarea>
+    <label class="lbl">Fonte (link da página oficial)</label><input class="inp" id="sp-src" value="${esc(sp.source)}" placeholder="https://...">
+    <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-aspecsave="${esc(it.name)}">Salvar</button></div>`);
+}
+function waSheet() {
+  openSheet(`<h3>WhatsApp da loja</h3><p class="meta-line">Número que recebe os pedidos da página de venda, com DDD (ex.: 85999998888).</p>
+    <input class="inp mono" id="wa-num" inputmode="tel" value="${esc(state.settings.store_whatsapp || '')}" placeholder="85999998888">
+    <div class="actions"><button class="btn" data-sheet-close>Cancelar</button><button class="btn primary" data-awasave="1">Salvar</button></div>`);
 }
 function photoSheet(name) {
   const ph = ui.photos[pkey(name)];
@@ -571,7 +628,7 @@ function photoSheet(name) {
     ${ph ? `<button class="btn danger block" style="margin-top:8px" data-cdel="${esc(name)}">Remover foto</button>` : ''}`);
 }
 async function photoDelete(name) {
-  try { await api('/catalog/photo?name=' + encodeURIComponent(name), { method: 'DELETE' }); await loadPhotos(); closeSheet(); paintCatalogo(true); } catch (e) { flash('Erro', e.message); }
+  try { await api('/catalog/photo?name=' + encodeURIComponent(name), { method: 'DELETE' }); await loadPhotos(); closeSheet(); repaintCat(); } catch (e) { flash('Erro', e.message); }
 }
 function shrinkImage(file) {
   return new Promise((ok, fail) => {
@@ -588,7 +645,7 @@ function shrinkImage(file) {
 }
 document.addEventListener('change', async (e) => {
   const f = e.target; if (!f || f.id !== 'c-file' || !f.files[0]) return;
-  try { flash('Enviando foto', 'Aguarde um instante...'); const data = await shrinkImage(f.files[0]); await api('/catalog/photo', { method: 'POST', body: { name: f.dataset.cname, data } }); await loadPhotos(); closeSheet(); paintCatalogo(true); } catch (err) { flash('Erro', err.message); }
+  try { flash('Enviando foto', 'Aguarde um instante...'); const data = await shrinkImage(f.files[0]); await api('/catalog/photo', { method: 'POST', body: { name: f.dataset.cname, data } }); await loadPhotos(); closeSheet(); repaintCat(); } catch (err) { flash('Erro', err.message); }
 });
 
 function prodSheet(id) {
@@ -735,10 +792,10 @@ function route() {
   $('#detail').hidden = !split;
   if (id && !desk) { $('#tabbar').classList.add('off'); viewChat(id); return; }
   $('#tabbar').classList.remove('off');
-  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, cliente: viewPerfil, cadastro: viewCadastro, vendas: viewVendas, 'venda-nova': viewVendaNova, catalogo: viewCatalogo, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
+  const fn = { painel: viewPainel, conversas: viewConversas, clientes: viewClientes, cliente: viewPerfil, cadastro: viewCadastro, vendas: viewVendas, 'venda-nova': viewVendaNova, catalogo: viewCatalogo, aparelho: viewAparelho, precos: viewPrecos, gestao: viewGestao, funil: viewFunil, tarefas: viewTarefas, respostas: viewRespostas, relatorio: viewRelatorio }[page];
   if (!fn) { location.hash = '#/painel'; return; }
   if (split) { if (id && byId(id)) viewChat(id); else emptyDetail(); }
-  tabbar(page === 'cliente' || page === 'cadastro' ? 'clientes' : page === 'venda-nova' ? 'vendas' : page);
+  tabbar(page === 'cliente' || page === 'cadastro' ? 'clientes' : page === 'venda-nova' ? 'vendas' : page === 'aparelho' ? 'catalogo' : page);
   fn();
   v.scrollTop = keep;
 }
@@ -754,7 +811,7 @@ function refresh() {
   const top = $('#view').scrollTop;
   tabbar(page === 'cliente' || page === 'cadastro' ? 'clientes' : page === 'venda-nova' ? 'vendas' : page);
   if (searching) return updateListOnly(page);
-  if (page === 'precos' || page === 'catalogo' || page === 'tarefas' || page === 'respostas' || page === 'relatorio') return;
+  if (page === 'precos' || page === 'catalogo' || page === 'aparelho' || page === 'tarefas' || page === 'respostas' || page === 'relatorio') return;
   if (page === 'funil') return paintFunil();
   ({ painel: viewPainel, conversas: viewConversas, clientes: viewClientes, gestao: viewGestao }[page] || (() => {}))();
   $('#view').scrollTop = top;
@@ -803,13 +860,19 @@ async function doLogin(pw) {
 
 /* ============ Eventos ============ */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-ccat],[data-cphoto],[data-cdel],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees],[data-dper],[data-iarun]');
+  const t = e.target.closest('[data-menupin],[data-adsave],[data-open],[data-back],[data-mode],[data-quick],[data-chatf],[data-clis],[data-client],[data-stage],[data-toggle],[data-logout],[data-sheet-close],[data-pcat],[data-ccat],[data-cphoto],[data-cdel],[data-prod],[data-pnew],[data-padjust],[data-pimport],[data-pfees],[data-psave],[data-pdel],[data-pdoadjust],[data-pparse],[data-pdoimport],[data-psavefees],[data-dper],[data-iarun],[data-apar],[data-acopy],[data-awa],[data-awasave],[data-aspec],[data-aspecsave]');
   if (!t) return;
   const d = t.dataset;
   if ('iarun' in d) {
     const el = $('#ia-res'); t.disabled = true; if (el) el.textContent = 'Lendo as conversas...';
     api('/ia/organizar', { method: 'POST' }).then((r) => { if (el) el.textContent = `${r.checked} lida${r.checked === 1 ? '' : 's'}, ${r.moved} mudou de etapa${r.failed ? ', ' + r.failed + ' deram erro' : ''}. ${r.left ? 'Faltam ' + r.left + ': clique de novo.' : 'Todas organizadas.'}`; t.disabled = false; return loadList(); }).then(() => { ui.sig = ''; }).catch((err) => { t.disabled = false; if (el) el.textContent = ''; flash('Erro', err.message); });
   }
+  else if (d.apar) { location.hash = '#/aparelho/' + encodeURIComponent(d.apar); }
+  else if (d.acopy) { (navigator.clipboard ? navigator.clipboard.writeText(d.acopy) : Promise.reject()).then(() => flash('Link copiado', d.acopy), () => { const i = document.querySelector('.ap-sell input'); if (i) { i.select(); flash('Copie manualmente', 'Selecionei o link, use Ctrl+C.'); } }); }
+  else if ('awa' in d) waSheet();
+  else if ('awasave' in d) { api('/settings', { method: 'POST', body: { store_whatsapp: $('#wa-num').value } }).then(loadList).then(() => { closeSheet(); paintAparelho(); flash('Salvo', 'WhatsApp da loja atualizado'); }).catch((err) => flash('Erro', err.message)); }
+  else if ('aspec' in d) specSheet();
+  else if (d.aspecsave) { api('/catalog/spec', { method: 'POST', body: { name: d.aspecsave, text: $('#sp-text').value, source: $('#sp-src').value.trim() } }).then(loadSpecs).then(() => { closeSheet(); paintAparelho(); flash('Salvo', 'Especificações atualizadas'); }).catch((err) => flash('Erro', err.message)); }
   else if (d.dper) { dash.per = d.dper; dash.data = null; dash.key = ''; viewPainel(); }
   else if (d.open) { closeSheet(); location.hash = `#/conversas/${d.open}`; }
   else if ('back' in d) { location.hash = '#/conversas'; }
