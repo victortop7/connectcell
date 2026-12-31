@@ -742,3 +742,59 @@ html { color-scheme: dark; }
 .msg .by { font-size: 11px; }
 .sys { font-size: 12px; }
 .chat-head .who small { font-size: 13px; }
+
+/* Relatório */
+.rep3 { grid-template-columns: repeat(2, 1fr); }
+.rkpi { text-align: left; }
+button.rkpi.click { cursor: pointer; width: 100%; font: inherit; color: inherit; }
+button.rkpi.click:hover { border-color: var(--border-2); }
+.rd { font-family: var(--mono); font-size: 11px; margin-left: 4px; }
+.rd.up { color: var(--green, #2dd4a0); } .rd.down { color: #ef5350; }
+.rfun { margin-top: 2px; }
+.rdates { align-items: center; gap: 8px; }
+.rdates .inp { width: auto; min-width: 150px; }
+button.frow.click { width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; border-radius: 6px; }
+button.frow.click:hover:not(:disabled) { background: rgba(255, 255, 255, .04); }
+button.frow:disabled { cursor: default; }
+.rfunnel .frow { grid-template-columns: minmax(110px, 190px) 1fr 40px 60px; font-size: 14px; padding: 7px 4px; }
+.rtable { margin: 0 16px; padding: 4px 12px; overflow-x: auto; }
+.rtable table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.rtable th { text-align: left; font-size: 12px; font-weight: 500; color: var(--dim); padding: 10px 10px 8px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.rtable td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--border); }
+.rtable tr:last-child td { border-bottom: 0; }
+.rtable td.dim { color: var(--dim); }
+.rtable .arrow { color: var(--muted); font-size: 12px; margin: 0 2px; }
+.rtable .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+.rtable .link { color: var(--accent); background: none; border: 0; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+.rnote { margin: 10px 16px 0; font-size: 13.5px; color: var(--dim); line-height: 1.5; }
+.rnote b { color: var(--text); }
+.rsub { margin: -4px 0 8px; font-size: 13px; color: var(--muted); }
+.rgrid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.rgrid > .card { margin: 0 16px; }
+.rcols { padding: 14px 14px 10px; }
+.rcols h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.rcols p { margin: 2px 0 12px; font-size: 12.5px; color: var(--muted); }
+.rc-bars { display: flex; align-items: flex-end; gap: 4px; height: 128px; }
+.rc-bars > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; height: 100%; }
+.rc-bars i { display: block; width: 100%; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+.rc-bars b { font-size: 10.5px; color: var(--dim); font-weight: 500; }
+.rc-bars small { font-size: 10px; color: var(--muted); height: 12px; white-space: nowrap; }
+@media (min-width: 960px) {
+  .rep3 { grid-template-columns: repeat(3, 1fr); }
+  .rgrid { grid-template-columns: 1fr 1fr; }
+  .app:not(.split) .rgrid { padding: 0 var(--gx, 24px); gap: 16px; }
+  .app:not(.split) .rgrid > .card, .app:not(.split) .rtable, .app:not(.split) .rfunnel, .app:not(.split) .rnote, .app:not(.split) .rsub { margin-left: 0; margin-right: 0; }
+  .app:not(.split) .rep, .app:not(.split) .rtable, .app:not(.split) .rfunnel, .app:not(.split) .rnote, .app:not(.split) .rsub { margin-left: var(--gx, 24px); margin-right: var(--gx, 24px); }
+  .app:not(.split) .rep { padding-left: 0; padding-right: 0; margin-left: var(--gx, 24px); }
+  .app:not(.split) .rgrid .rtable { margin: 0; }
+}
+@media (min-width: 1280px) { .rep3 { grid-template-columns: repeat(6, 1fr); } }
+
+.rgrid + .rtable, .rcols + .rtable { margin-top: 12px; }
+@media (max-width: 959px) { .rfunnel .frow { grid-template-columns: minmax(84px, 1.1fr) 1fr 32px 50px; font-size: 13px; gap: 6px; } }
+@media (min-width: 960px) {
+  .app:not(.split) .rgrid { padding: 0; margin-left: var(--gx, 24px); margin-right: var(--gx, 24px); }
+  .app:not(.split) .rgrid + .rtable { margin-top: 16px; }
+}
+
+.app:not(.split) .section .rsub { margin-left: 0; margin-right: 0; }

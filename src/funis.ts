@@ -39,6 +39,7 @@ async function stageOf(env: Env, key: string) {
 /* Histórico: aviso no chat com a mudança de etapa (a hora aparece na própria conversa) */
 export async function logStage(env: Env, phone: string, fromKey: string, toKey: string, now: number, why = '') {
   if (fromKey === toKey) return;
+  await env.DB.prepare('INSERT INTO stage_events (phone, from_key, to_key, at) VALUES (?, ?, ?, ?)').bind(phone, fromKey, toKey, now).run();
   const names = await env.DB.prepare('SELECT key, name FROM stages WHERE key IN (?, ?)').bind(fromKey, toKey).all<{ key: string; name: string }>();
   const nm = (k: string) => names.results.find((x) => x.key === k)?.name ?? k;
   await env.DB.prepare("INSERT INTO messages (phone, sender, body, ext_id, created_at, type, file_name, file_id) VALUES (?, 'sys', ?, NULL, ?, 'etapa', '', NULL)")

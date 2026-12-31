@@ -389,73 +389,12 @@ function periodRange(p) {
   }
   return [start(spDate(now - (Number(p) - 1) * 864e5)), now];
 }
-function viewRelatorio() {
-  $('#view').innerHTML = `${atTabs('relatorio')}<div class="top"><h1>Relatório</h1><p class="sub">Carregando...</p></div>`;
-  const [from, to] = periodRange(crm.period);
-  const q = `?from=${from}&to=${to}${crm.rorigin === 'todas' ? '' : '&origin=' + crm.rorigin}`;
-  api('/report' + q).then((r) => { crm.report = r; if (location.hash.startsWith('#/relatorio')) paintRelatorio(); }).catch((e) => flash('Erro', e.message));
-}
-function paintRelatorio() {
-  const r = crm.report, leads = r.leads, total = leads.length;
-  const msg = (s) => (r.msgs.find((m) => m.sender === s) || { n: 0 }).n;
-  const pct = (n, d) => (d ? Math.round((n / d) * 100) + '%' : '0%');
-  const flow = r.stages.filter((s) => s.funnel === 'vendas' && s.key !== 'perdido');
-  const idx = (k) => flow.findIndex((s) => s.key === k);
-  const posOf = (k) => idx(k);
-  leads.forEach((l) => { if (l.stage !== 'perdido' && idx(l.stage) < 0) l.shown = l.prev_stage || 'atendimento'; });
-  const at = (l) => l.shown || l.stage;
-  // quem está numa etapa adiante conta como tendo passado pelas anteriores
-  const reached = flow.map((s, i) => leads.filter((l) => (l.stage === 'perdido' ? i <= posOf(l.quote_at ? 'orcamento' : 'atendimento') : posOf(at(l)) >= i)).length);
-  let worst = null;
-  for (let i = 1; i < flow.length; i++) {
-    const lost = reached[i - 1] - reached[i];
-    if (lost > 0 && (!worst || lost > worst.lost)) worst = { lost, from: flow[i - 1].name, to: flow[i].name };
-  }
-  const quoted = leads.filter((l) => l.quote_at || posOf(at(l)) >= posOf('orcamento')).length;
-  const kpi = (l, v, sub) => `<div class="kpi card"><small>${l}</small><b class="mono">${v}</b><span>${sub || ''}</span></div>`;
-  const first = r.firstResponseMs == null ? '-' : r.firstResponseMs < 90000 ? Math.round(r.firstResponseMs / 1000) + ' s' : Math.round(r.firstResponseMs / 60000) + ' min';
-  const [from, to] = periodRange(crm.period);
-  const days = [];
-  for (let t = from; t <= to && days.length < 62; t += 864e5) days.push(spDate(t));
-  const perDay = days.map((d) => leads.filter((l) => spDate(l.created_at) === d).length);
-  const max = Math.max(1, ...perDay);
-  const byOrigin = Object.keys(ORIGINS).map((k) => ({ k, n: leads.filter((l) => l.origin === k).length, v: leads.filter((l) => l.origin === k && l.stage === 'fechado').length })).filter((o) => o.n);
-  $('#view').innerHTML = `${atTabs('relatorio')}
-    <div class="top"><h1>Relatório</h1><p class="sub">Leads que chegaram no período</p></div>
-    <div class="chips">${PERIODS.map(([k, l]) => `<button class="chip ${crm.period === k ? 'on' : ''}" data-period="${k}">${l}</button>`).join('')}</div>
-    <div class="filters"><select class="inp" id="rorigin">${opt('todas', 'Todas as origens', crm.rorigin)}${Object.entries(ORIGINS).map(([k, v]) => opt(k, v[0], crm.rorigin)).join('')}</select><button class="btn" data-csv>Baixar planilha</button></div>
-    <div class="rep">
-      ${kpi('Leads', total, leads.filter((l) => l.mode === 'auto').length + ' com a IA')}
-      ${kpi('Orçamentos', quoted, pct(quoted, total) + ' dos leads')}
-      ${kpi('Vendas ganhas', r.won.n, pct(leads.filter((l) => l.stage === 'fechado').length, total) + ' de conversão')}
-      ${kpi('Valor vendido', money(r.won.total), r.won.n ? 'Ticket ' + money(r.won.total / r.won.n) : '')}
-      ${kpi('1ª resposta', first, 'tempo médio')}
-      ${kpi('Mensagens', msg('c') + msg('bot') + msg('me'), `${msg('c')} clientes · ${msg('bot')} IA · ${msg('me')} equipe`)}
-    </div>
-    <div class="section"><div class="section-title"><h2>Funil do período</h2></div></div>
-    <div class="card rfunnel">${flow.map((s, i) => `<div class="frow"><span>${esc(s.name)}</span><div class="fbar"><i style="width:${total ? (reached[i] / total) * 100 : 0}%;background:${s.color}"></i></div><b class="mono">${reached[i]}</b><small class="mono">${i ? pct(reached[i], reached[i - 1]) : '100%'}</small></div>`).join('')}
-      <div class="leak">${worst ? `Onde o funil mais vaza: de <b>${esc(worst.from)}</b> para <b>${esc(worst.to)}</b> (${worst.lost} ${worst.lost === 1 ? 'lead' : 'leads'}). ` : ''}Perdidos: <b class="mono">${leads.filter((l) => l.stage === 'perdido').length}</b></div></div>
-    <div class="section"><div class="section-title"><h2>Leads por dia</h2></div></div>
-    <div class="card daybars">${days.map((d, i) => `<div title="${brDate(d)}: ${perDay[i]}"><b class="mono">${perDay[i] || ''}</b><i style="height:${(perDay[i] / max) * 90}px"></i>${days.length <= 10 ? `<small class="mono">${brDate(d)}</small>` : ''}</div>`).join('')}</div>
-    <div class="section"><div class="section-title"><h2>Por origem do lead</h2></div></div>
-    <div class="card rfunnel">${byOrigin.map((o) => `<div class="frow"><span>${ORIGINS[o.k][0]}</span><div class="fbar"><i style="width:${(o.n / total) * 100}%;background:${ORIGINS[o.k][1]}"></i></div><b class="mono">${o.n}</b><small class="mono">${o.v} vend.</small></div>`).join('') || '<div class="empty">Sem leads no período.</div>'}</div>`;
-}
-function downloadCsv() {
-  const q = (v) => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-  const rows = [['Nome', 'Telefone', 'Aparelho', 'Etapa', 'Origem', 'Valor', 'Chegou em']].concat(crm.report.leads.map((l) => [l.name, l.phone, l.item, stageInfo(l.stage).name, (ORIGINS[l.origin] || ORIGINS[''])[0], String(l.value).replace('.', ','), spDate(l.created_at).split('-').reverse().join('/')]));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  a.download = `relatorio-${spDate()}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 /* ---------- Eventos ---------- */
 document.addEventListener('click', (e) => {
   const lead = e.target.closest('[data-lead]');
   if (lead) return clientSheet(lead.dataset.lead);
   if (!e.target.closest('#picker,[data-bolt]')) closePicker();
-  const t = e.target.closest('[data-funnel],[data-remsgs],[data-reinsert],[data-resave],[data-fset],[data-fview],[data-stagenew],[data-stageedit],[data-stagesave],[data-stagedel],[data-leadsave],[data-leaddel],[data-task-new],[data-taskedit],[data-taskdone],[data-tasksave],[data-taskdel],[data-day],[data-month],[data-reply-edit],[data-replysave],[data-replydel],[data-insert],[data-bolt],[data-use],[data-period],[data-csv],[data-resolve]');
+  const t = e.target.closest('[data-funnel],[data-remsgs],[data-reinsert],[data-resave],[data-fset],[data-fview],[data-stagenew],[data-stageedit],[data-stagesave],[data-stagedel],[data-leadsave],[data-leaddel],[data-task-new],[data-taskedit],[data-taskdone],[data-tasksave],[data-taskdel],[data-day],[data-month],[data-reply-edit],[data-replysave],[data-replydel],[data-insert],[data-bolt],[data-use],[data-resolve]');
   if (!t) return;
   const d = t.dataset;
   if (d.funnel) { crm.funnel = d.funnel; localStorage.setItem('connectcell.funnel', crm.funnel); viewFunil(); }
@@ -483,8 +422,6 @@ document.addEventListener('click', (e) => {
   else if (d.insert) { const a = $('#rp-body'); a.setRangeText(d.insert, a.selectionStart, a.selectionEnd, 'end'); a.focus(); }
   else if ('bolt' in d) { const b = $('#picker'); if (b.hidden) replyPicker(''); else closePicker(); }
   else if (d.use) { const r = crm.replies.find((x) => String(x.id) === d.use); const i = $('#input'); i.value = fillReply(r.body, byId(openId())); closePicker(); i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); }
-  else if (d.period) { crm.period = d.period; viewRelatorio(); }
-  else if ('csv' in d) downloadCsv();
   else if (d.resolve) toggleResolve(d.resolve);
 });
 
@@ -494,7 +431,6 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'forigin') { crm.origin = e.target.value; paintFunil(); }
-  else if (e.target.id === 'rorigin') { crm.rorigin = e.target.value; viewRelatorio(); }
   else if (e.target.id === 'cstage') { ui.chatStage = e.target.value; viewConversas(); }
 });
 

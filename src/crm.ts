@@ -168,6 +168,39 @@ export async function handleCrm(req: Request, env: Env, url: URL): Promise<Respo
     });
   }
 
+  /* Relatório: leads criados no período, com por onde passaram, mais vendas, mensagens e quem entrou no Flow up / Reativação */
+  if (p === '/api/relatorio' && method === 'GET') {
+    const to = Number(url.searchParams.get('to')) || now;
+    const from = Number(url.searchParams.get('from')) || to - 30 * 864e5;
+    const q = (sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(...a);
+    const [leads, sales, msgs, hours, cycles, stages] = await Promise.all([
+      q(`SELECT c.phone, c.name, c.item, c.brand, c.stage, c.prev_stage, c.origin, c.value, c.created_at, c.mode, c.quote_at,
+          (SELECT group_concat(DISTINCT e.to_key) FROM stage_events e WHERE e.phone = c.phone) AS passed,
+          (SELECT MIN(created_at) FROM messages m WHERE m.phone = c.phone AND m.sender = 'c') AS q,
+          (SELECT MIN(created_at) FROM messages m WHERE m.phone = c.phone AND m.sender IN ('bot', 'me')) AS r,
+          (SELECT COALESCE(SUM(total), 0) FROM sales s WHERE s.phone = c.phone) AS bought
+        FROM contacts c WHERE c.created_at BETWEEN ? AND ? ORDER BY c.created_at DESC LIMIT 3000`, from, to).all<any>(),
+      q('SELECT s.id, s.phone, c.name, c.origin, s.item, s.total, s.method, s.installments, s.created_at FROM sales s LEFT JOIN contacts c ON c.phone = s.phone WHERE s.created_at BETWEEN ? AND ? ORDER BY s.created_at DESC LIMIT 2000', from, to).all(),
+      q('SELECT sender, COUNT(*) AS n FROM messages WHERE sender != \'sys\' AND created_at BETWEEN ? AND ? GROUP BY sender', from, to).all(),
+      q("SELECT CAST(strftime('%H', created_at/1000, 'unixepoch', '-3 hours') AS INTEGER) AS h, COUNT(*) AS n FROM messages WHERE sender = 'c' AND created_at BETWEEN ? AND ? GROUP BY h", from, to).all(),
+      q(`SELECT t.phone, t.funnel, t.entered, t.steps, c.name, c.item, c.origin, c.stage,
+          (SELECT COUNT(*) FROM messages m WHERE m.phone = t.phone AND m.sender = 'c' AND m.created_at > t.entered) AS replies,
+          (SELECT COALESCE(SUM(x.total), 0) FROM sales x WHERE x.phone = t.phone AND x.created_at > t.entered) AS bought
+        FROM (SELECT e.phone, s.funnel, MIN(e.at) AS entered, group_concat(DISTINCT e.to_key) AS steps
+              FROM stage_events e JOIN stages s ON s.key = e.to_key
+              WHERE s.funnel IN ('followup', 'reativacao') AND e.at BETWEEN ? AND ? GROUP BY e.phone, s.funnel) t
+        JOIN contacts c ON c.phone = t.phone ORDER BY t.entered DESC LIMIT 3000`, from, to).all<any>(),
+      listStages(env),
+    ]);
+    return json({
+      from, to, stages,
+      leads: leads.results.map((l: any) => ({ phone: l.phone, name: l.name, item: l.item, brand: l.brand, stage: l.stage, prev_stage: l.prev_stage, origin: l.origin, value: l.value, created_at: l.created_at, mode: l.mode, quote_at: l.quote_at,
+        passed: l.passed ? String(l.passed).split(',') : [], answered: l.r != null, firstReplyMs: l.q != null && l.r != null && l.r > l.q ? l.r - l.q : null, bought: l.bought })),
+      sales: sales.results, msgs: msgs.results, hours: hours.results,
+      cycles: cycles.results.map((c: any) => ({ phone: c.phone, funnel: c.funnel, entered: c.entered, steps: c.steps ? String(c.steps).split(',') : [], name: c.name, item: c.item, origin: c.origin, stage: c.stage, replied: c.replies > 0, bought: c.bought })),
+    });
+  }
+
   if (p === '/api/report' && method === 'GET') {
     const from = Number(url.searchParams.get('from')) || now - 30 * 864e5;
     const to = Number(url.searchParams.get('to')) || now;
