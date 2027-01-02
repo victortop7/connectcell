@@ -66,7 +66,7 @@ function adapt(r, old) {
   return {
     id: r.phone, raw: r.phone, phone: phoneFmt, name: r.name || phoneFmt, brand: r.brand || '', item: r.item || '',
     stage: r.stage, prevStage: r.prev_stage || '', fuSent: r.fu_sent_at || null, fuAuto: r.fu_auto_at || null, mode: r.mode, rawName: r.name || '', stageSince: r.stage_since || r.created_at, iaLock: r.ia_lock ? 1 : 0, status: r.status || 'aberto', priority: r.priority || 'normal', value: r.value || 0, tags: r.tags || '', notes: r.notes || '', origin: r.origin || '', unread: r.unread, created_at: r.created_at, last_at: r.last_at,
-    lastMsg: r.last ? { from: r.last.sender, text: r.last.body, t: r.last.created_at } : null,
+    lastMsg: r.last ? { from: r.last.sender, text: undecr(r.last.body), t: r.last.created_at } : null,
     msgs: old ? old.msgs : [], lastId: old ? old.lastId : 0, loaded: old ? old.loaded : false,
   };
 }
@@ -103,7 +103,7 @@ async function loadMessages(c, force) {
   const d = await api(`/conversations/${c.id}/messages?after=${c.lastId || 0}`);
   if (!d.messages.length && !force && c.loaded) return;
   for (const m of d.messages) {
-    c.msgs.push({ id: m.id, from: m.sender, text: m.body, t: m.created_at, type: m.type, name: m.file_name, available: m.available });
+    c.msgs.push({ id: m.id, from: m.sender, text: undecr(m.body), t: m.created_at, type: m.type, name: m.file_name, available: m.available });
     c.lastId = Math.max(c.lastId || 0, m.id);
   }
   const first = !c.loaded;
@@ -369,10 +369,12 @@ function viewConversas() {
     <div class="list">${list.length ? list.map(rowChat).join('') : (state.contacts.length ? '<div class="empty">Nenhuma conversa encontrada.</div>' : '<div class="empty">Nenhuma conversa ainda.<br>Mande uma mensagem para o WhatsApp da loja e ela aparece aqui.</div>')}</div>`;
 }
 
+const UNDECR = 'Mensagem não chegou (o WhatsApp não conseguiu abrir). Peça para o cliente reenviar.';
+function undecr(t) { return /^\[Undecryptable\]/i.test(t || '') ? UNDECR : t; }
 function msgHtml(m) {
   if (m.from === 'sys') return m.type === 'etapa' ? `<div class="sys etapa" data-mid="${m.id}">${esc(m.text)}<span class="mono"> · ${fmtDiaMes(m.t)} ${fmtTime(m.t)}</span></div>` : `<div class="sys">${esc(m.text)}</div>`;
   const by = m.from === 'bot' ? '<div class="by">Atendimento automático</div>' : '';
-  const mark = m.type && m.type !== 'texto' ? '' : markerLabel(m.text);
+  const mark = m.type && m.type !== 'texto' ? '' : (m.text === UNDECR ? UNDECR : markerLabel(m.text));
   const content = m.type && m.type !== 'texto' ? mediaHtml(m) : mark ? `<span class="m-marker">${esc(mark)}</span>` : esc(m.text);
   return `<div class="msg ${m.from}" data-mid="${m.id}">${by}${content}<div class="meta">${fmtDiaMes(m.t)} · ${fmtTime(m.t)}</div></div>`;
 }
